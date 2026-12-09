@@ -1,0 +1,69 @@
+# Vibetrader
+
+Personal end-of-day review for US stock trading. After the close: fetch daily prices (Yahoo Finance, free),
+combine them with your hand-kept trade log, and browse the result in a local web app.
+
+## Setup (Windows)
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -e ".[dev]"
+```
+
+## Your data
+
+Put your files in `data/` (ignored by git; override with the `VIBETRADER_DATA_DIR` environment variable).
+`examples/` holds a filled-in sample of both files.
+
+`data/trades.csv`, one row per event:
+
+| column | notes |
+|---|---|
+| date | YYYY-MM-DD (trade date) |
+| action | BUY, SELL, DEPOSIT, WITHDRAW |
+| ticker | empty for cash rows |
+| shares | positive number; empty for cash rows |
+| price | per share, USD; empty for cash rows |
+| amount | cash rows only, USD |
+| fees | optional, USD |
+| strategy | free text tag, e.g. `swing`, `long-term`, `earnings` |
+| account | optional, broker/account name |
+| note | optional free text |
+
+Enter opening positions as BUY rows (on the real date, or one start date if history is unknown), and add a
+DEPOSIT so cash and account value make sense. Use the price you actually paid; stock splits are handled
+automatically.
+
+`data/watchlist.csv`: `ticker,note` for stocks you watch but don't hold. SPY and QQQ are always tracked.
+
+### SEC filings (optional)
+
+SEC requires a contact on every request. Copy `examples/settings.toml` to `data/settings.toml` and put your
+name and email in `[sec] contact`. It is sent only to sec.gov. Without it, filings are skipped (Data status
+says so); prices and earnings dates still update.
+
+## Valuations
+
+Each stock you value has a folder `research/<TICKER>/` with `valuation.yaml` (bear/base/bull inputs, price
+bands, watch list; see `research/RKLB/valuation.yaml`), `changelog.md` and `reports/`. The app's **Valuation**
+page recomputes it against the latest close; from the command line:
+
+```bash
+.venv/Scripts/python -m vibetrader.valuation            # list stocks with a valuation file
+.venv/Scripts/python -m vibetrader.valuation RKLB       # print the report
+.venv/Scripts/python -m vibetrader.valuation RKLB --price 80 --write   # what-if price; saved as <date>-whatif-80.md
+```
+
+Numbers may be written as `2.2B`, `750M`, `25%`. Stocks with a valuation file get prices on **Update prices**,
+and, once the SEC contact is set, the latest reported facts from their filings (cash, debt, shares, revenue).
+The page compares each scenario with them ("base needs revenue to grow 82% a year"); `--facts` prints them.
+
+## Daily routine
+
+```bash
+.venv/Scripts/python -m vibetrader.update        # prices, earnings dates, SEC filings (or the button on Data status)
+.venv/Scripts/python -m streamlit run ui/streamlit_app.py
+```
+
+Run from the repo root so `.streamlit/config.toml` applies (app stays on localhost, no usage statistics).
+Try it on the sample data with `VIBETRADER_DATA_DIR=examples`.

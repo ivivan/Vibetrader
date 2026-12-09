@@ -1,0 +1,65 @@
+{
+  "cik": 1819994,
+  "entityName": "Sample Launch Co",
+  "facts": {
+    "dei": {
+      "EntityCommonStockSharesOutstanding": {
+        "units": {
+          "shares": [
+            {"end": "2026-05-01", "val": 520000000, "accn": "0001-26-000010", "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-08"},
+            {"end": "2026-07-31", "val": 598000000, "accn": "0001-26-000020", "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-08"}
+          ]
+        }
+      }
+    },
+    "us-gaap": {
+      "CashAndCashEquivalentsAtCarryingValue": {
+        "units": {
+          "USD": [
+            {"end": "2025-12-31", "val": 1000000000, "accn": "0001-26-000005", "form": "10-K", "filed": "2026-02-27"},
+            {"end": "2026-06-30", "val": 2130000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"},
+            {"end": "2026-09-30", "val": 9990000000, "accn": "0001-26-000099", "form": "8-K", "filed": "2026-10-01"}
+          ]
+        }
+      },
+      "ShortTermInvestments": {
+        "units": {"USD": [{"end": "2026-06-30", "val": 170000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"}]}
+      },
+      "AvailableForSaleSecuritiesDebtSecuritiesCurrent": {
+        "units": {"USD": [{"end": "2023-12-31", "val": 400000000, "accn": "0001-24-000005", "form": "10-K", "filed": "2024-02-28"}]}
+      },
+      "LongTermDebtNoncurrent": {
+        "units": {"USD": [{"end": "2026-06-30", "val": 400000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"}]}
+      },
+      "LongTermDebtCurrent": {
+        "units": {"USD": [{"end": "2026-06-30", "val": 50000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"}]}
+      },
+      "ConvertibleNotesPayable": {
+        "units": {"USD": [{"end": "2024-12-31", "val": 350000000, "accn": "0001-25-000005", "form": "10-K", "filed": "2025-02-27"}]}
+      },
+      "WeightedAverageNumberOfDilutedSharesOutstanding": {
+        "units": {
+          "shares": [
+            {"start": "2026-04-01", "end": "2026-06-30", "val": 641000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"},
+            {"start": "2026-01-01", "end": "2026-06-30", "val": 600000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"}
+          ]
+        }
+      },
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "units": {
+          "USD": [
+            {"start": "2025-01-01", "end": "2025-12-31", "val": 602000000, "accn": "0001-26-000005", "form": "10-K", "filed": "2026-02-27"},
+            {"start": "2025-01-01", "end": "2025-06-30", "val": 267000000, "accn": "0001-25-000020", "form": "10-Q", "filed": "2025-08-08"},
+            {"start": "2025-01-01", "end": "2025-06-30", "val": 267000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"},
+            {"start": "2026-01-01", "end": "2026-03-31", "val": 200000000, "accn": "0001-26-000010", "form": "10-Q", "filed": "2026-05-08"},
+            {"start": "2026-04-01", "end": "2026-06-30", "val": 234000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"},
+            {"start": "2026-01-01", "end": "2026-06-30", "val": 434000000, "accn": "0001-26-000020", "form": "10-Q", "filed": "2026-08-08"}
+          ]
+        }
+      },
+      "Revenues": {
+        "units": {"USD": [{"start": "2021-01-01", "end": "2021-12-31", "val": 62000000, "accn": "0001-22-000005", "form": "10-K", "filed": "2022-03-01"}]}
+      }
+    }
+  }
+}

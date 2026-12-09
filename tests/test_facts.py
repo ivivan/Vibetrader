@@ -1,0 +1,129 @@
+import copy
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from vibetrader.market.facts import facts_by_item, parse_company_facts
+
+DOC = json.loads(
+    (Path(__file__).parent / "fixtures" / "companyfacts_sample.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.fixture
+def facts():
+    return facts_by_item(parse_company_facts("RKLB", DOC))
+
+
+def test_items_found(facts):
+    assert set(facts) == {
+        "shares_outstanding",
+        "diluted_shares",
+        "cash",
+        "short_term_investments",
+        "debt",
+        "revenue_quarter",
+        "revenue_ttm",
+    }
+    assert all(f.ticker == "RKLB" and f.cik == 1819994 for f in facts.values())
+
+
+def test_latest_shares_outstanding(facts):
+    f = facts["shares_outstanding"]
+    assert f.value == 598e6 and f.period_end == date(2026, 7, 31)
+    assert f.form == "10-Q" and f.filed == date(2026, 8, 8) and f.accession == "0001-26-000020"
+    assert f.tag == "dei:EntityCommonStockSharesOutstanding"
+
+
+def test_share_classes_summed():
+    doc = copy.deepcopy(DOC)
+    rows = doc["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"]
+    rows.append({**rows[-1], "val": 2000000})  # class B on the same cover page
+    f = facts_by_item(parse_company_facts("RKLB", doc))["shares_outstanding"]
+    assert f.value == 600e6
+
+
+def test_cash_ignores_non_periodic_forms(facts):
+    assert facts["cash"].value == 2.13e9 and facts["cash"].period_end == date(2026, 6, 30)
+
+
+def test_newest_tag_wins(facts):
+    f = facts["short_term_investments"]
+    assert f.value == 170e6 and f.tag == "ShortTermInvestments"
+
+
+def test_debt_sums_noncurrent_and_current(facts):
+    f = facts["debt"]
+    assert f.value == 450e6 and f.period_end == date(2026, 6, 30)
+    assert f.tag == "LongTermDebtNoncurrent + LongTermDebtCurrent"
+
+
+def test_diluted_shares_uses_quarter(facts):
+    f = facts["diluted_shares"]
+    assert f.value == 641e6 and f.period_start == date(2026, 4, 1)
+
+
+def test_revenue_quarter_and_ttm(facts):
+    q = facts["revenue_quarter"]
+    assert q.value == 234e6 and q.period_start == date(2026, 4, 1) and q.period_end == date(2026, 6, 30)
+    ttm = facts["revenue_ttm"]
+    assert ttm.value == pytest.approx(602e6 + 434e6 - 267e6)
+    assert ttm.period_end == date(2026, 6, 30) and ttm.form == "10-Q"
+    assert ttm.tag == "RevenueFromContractWithCustomerExcludingAssessedTax"
+
+
+def test_ttm_is_annual_when_annual_is_newest():
+    doc = copy.deepcopy(DOC)
+    rows = doc["facts"]["us-gaap"]["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    rows[:] = [r for r in rows if r["end"] <= "2025-12-31"]
+    ttm = facts_by_item(parse_company_facts("RKLB", doc))["revenue_ttm"]
+    assert ttm.value == 602e6 and ttm.period_end == date(2025, 12, 31) and ttm.form == "10-K"
+
+
+def test_ttm_without_prior_year_ytd_falls_back_to_annual():
+    doc = copy.deepcopy(DOC)
+    rows = doc["facts"]["us-gaap"]["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    rows[:] = [r for r in rows if r["end"] != "2025-06-30"]
+    assert facts_by_item(parse_company_facts("RKLB", doc))["revenue_ttm"].value == 602e6
+
+
+def test_minority_interest_when_reported():
+    doc = copy.deepcopy(DOC)
+    doc["facts"]["us-gaap"]["MinorityInterest"] = {
+        "units": {
+            "USD": [{"end": "2026-06-30", "val": 5e6, "accn": "x", "form": "10-Q", "filed": "2026-08-08"}]
+        }
+    }
+    assert facts_by_item(parse_company_facts("RKLB", doc))["minority_interest"].value == 5e6
+
+
+def test_ifrs_filer_has_no_facts():
+    doc = {"cik": 1, "facts": {"ifrs-full": {"Revenue": {"units": {"USD": []}}}}}
+    assert parse_company_facts("TSM", doc) == []
+
+
+def _debt_doc(**tags):
+    doc = copy.deepcopy(DOC)
+    g = doc["facts"]["us-gaap"]
+    for t in ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "ConvertibleNotesPayable"):
+        g.pop(t, None)
+    for tag, val in tags.items():
+        g[tag] = {
+            "units": {
+                "USD": [{"end": "2026-06-30", "val": val, "accn": "a", "form": "10-Q", "filed": "2026-08-08"}]
+            }
+        }
+    return doc
+
+
+def test_debt_takes_larger_group_on_same_date():
+    doc = _debt_doc(LongTermDebt=100, ConvertibleNotesPayable=500)
+    f = facts_by_item(parse_company_facts("RKLB", doc))["debt"]
+    assert f.value == 500 and f.tag == "ConvertibleNotesPayable"
+
+
+def test_debt_tag_lists_only_used_tags():
+    f = facts_by_item(parse_company_facts("RKLB", _debt_doc(LongTermDebtNoncurrent=80)))["debt"]
+    assert f.value == 80 and f.tag == "LongTermDebtNoncurrent"

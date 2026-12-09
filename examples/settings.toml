@@ -1,0 +1,5 @@
+# Copy to data/settings.toml and fill in. data/ is git-ignored; this file stays on your machine.
+
+[sec]
+# SEC requires every request to identify the sender ("Name email"). Sent only to sec.gov.
+contact = "Your Name your.email@example.com"

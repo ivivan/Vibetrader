@@ -1,0 +1,90 @@
+"""Plain data types shared by every layer. No I/O, no UI."""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class Action(StrEnum):
+    BUY = "BUY"
+    SELL = "SELL"
+    DEPOSIT = "DEPOSIT"
+    WITHDRAW = "WITHDRAW"
+
+
+@dataclass(frozen=True)
+class Trade:
+    date: datetime.date
+    action: Action
+    ticker: str | None
+    shares: float | None
+    price: float | None
+    amount: float | None
+    fees: float = 0.0
+    strategy: str = ""
+    account: str = ""
+    note: str = ""
+    row: int = 0  # 1-based data row in the source CSV (header excluded)
+
+
+@dataclass(frozen=True)
+class Split:
+    ticker: str
+    date: datetime.date
+    ratio: float  # 4.0 means 1 share becomes 4
+
+
+@dataclass
+class Position:
+    ticker: str
+    shares: float
+    avg_cost: float
+    realized_pnl: float
+    strategies: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EarningsEvent:
+    ticker: str
+    when: datetime.datetime  # timezone-aware, America/New_York
+    eps_estimate: float | None
+    eps_reported: float | None
+    surprise_pct: float | None
+
+
+@dataclass(frozen=True)
+class Filing:
+    ticker: str
+    cik: int
+    accession: str
+    form: str
+    filed: datetime.date
+    report_date: datetime.date | None
+    items: str
+    description: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Fact:
+    """One reported number from SEC XBRL company facts (latest value of an item)."""
+
+    ticker: str
+    cik: int
+    item: str  # shares_outstanding, diluted_shares, cash, short_term_investments, debt, ...
+    value: float
+    period_end: datetime.date
+    form: str
+    accession: str
+    filed: datetime.date
+    tag: str  # XBRL tag(s) the value came from, so a wrong pick is visible
+    period_start: datetime.date | None = None  # durations (revenue, weighted shares)
+
+
+class LedgerError(Exception):
+    def __init__(self, row: int | None, message: str):
+        self.row = row
+        self.message = message
+        super().__init__(f"row {row}: {message}" if row is not None else message)

@@ -1,0 +1,174 @@
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from vibetrader.config import Settings
+from vibetrader.market.events import FakeEvents
+from vibetrader.market.provider import FakeProvider
+from vibetrader.models import EarningsEvent, Filing
+from vibetrader.services import Service
+
+UI = Path(__file__).resolve().parents[1] / "ui"
+PAGES = ["daily.py", "holdings.py", "position.py", "trades.py", "status.py", "valuation.py"]
+FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
+HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
+TODAY = date.today()
+
+
+def _bars(base):
+    days = pd.bdate_range(TODAY - timedelta(days=400), TODAY).date
+    return pd.DataFrame({"date": days, "open": base, "high": base, "low": base, "close": base, "volume": 1.0})
+
+
+def _data_dir(tmp_path, trades, update=True):
+    (tmp_path / "trades.csv").write_text(HEADER + trades, encoding="utf-8")
+    (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
+    if update:
+        bars = {t: _bars(b) for t, b in {"AAPL": 100, "SPY": 400, "QQQ": 300, "AMZN": 50}.items()}
+        last = bars["AAPL"]["date"].iloc[-1]
+        soon = datetime.combine(TODAY + timedelta(days=5), datetime.min.time(), ZoneInfo("America/New_York"))
+        events = FakeEvents(
+            earnings={"AAPL": [EarningsEvent("AAPL", soon.replace(hour=16), 1.5, None, None)]},
+            filings={
+                "AAPL": [Filing("AAPL", 1, "a1", "8-K", last, None, "2.02", "Current report", "https://x")]
+            },
+        )
+        Service(Settings(tmp_path), provider=FakeProvider(bars), events=(events, events)).run_update()
+    return tmp_path
+
+
+GOOD = (
+    f"{TODAY - timedelta(days=30)},DEPOSIT,,,,10000,,,broker-a,\n"
+    f"{TODAY - timedelta(days=30)},BUY,AAPL,10,90,,1,swing,broker-a,\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def research(tmp_path, monkeypatch):
+    """Pages read research/ from VIBETRADER_RESEARCH_DIR: never the repo's real folder in tests."""
+    folder = tmp_path / "research"
+    (folder / "RKLB").mkdir(parents=True)
+    (folder / "RKLB" / "valuation.yaml").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    (folder / "RKLB" / "changelog.md").write_text("| 日期 | 新信息 |\n|---|---|\n", encoding="utf-8")
+    monkeypatch.setenv("VIBETRADER_RESEARCH_DIR", str(folder))
+    return folder
+
+
+@pytest.fixture
+def populated(tmp_path, monkeypatch):
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD)))
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_page_renders(populated, page):
+    at = AppTest.from_file(str(UI / "pages" / page)).run(timeout=30)
+    assert not at.exception, at.exception
+
+
+def test_main_app_renders(populated):
+    at = AppTest.from_file(str(UI / "streamlit_app.py")).run(timeout=30)
+    assert not at.exception, at.exception
+
+
+@pytest.mark.parametrize("page", ["daily.py", "holdings.py", "position.py"])
+def test_pages_with_empty_store_show_info(tmp_path, monkeypatch, page):
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD, update=False)))
+    at = AppTest.from_file(str(UI / "pages" / page)).run(timeout=30)
+    assert not at.exception and len(at.info) > 0
+
+
+def test_ledger_error_shown(tmp_path, monkeypatch):
+    bad = GOOD + f"{TODAY - timedelta(days=20)},SELL,AAPL,99,90,,,,,\n"
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD)))
+    (tmp_path / "trades.csv").write_text(HEADER + bad, encoding="utf-8")
+    at = AppTest.from_file(str(UI / "pages" / "holdings.py")).run(timeout=30)
+    assert not at.exception and len(at.error) > 0
+
+
+def test_service_not_cached_across_reruns(tmp_path, monkeypatch):
+    """A cached Service outlives code reloads and keeps running old code after edits."""
+    from ui.common import get_service
+
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(tmp_path))
+    assert get_service() is not get_service()
+
+
+def test_daily_shows_earnings_and_filings(populated):
+    at = AppTest.from_file(str(UI / "pages" / "daily.py")).run(timeout=30)
+    heads = [h.value for h in at.subheader]
+    assert any("Upcoming earnings" in h for h in heads) and any("filings" in h.lower() for h in heads)
+    assert not at.exception
+
+
+def test_status_explains_missing_sec_contact(populated):
+    at = AppTest.from_file(str(UI / "pages" / "status.py")).run(timeout=30)
+    assert any("settings.toml" in w.value for w in at.warning)
+
+
+def test_status_page_survives_malformed_settings(populated, monkeypatch):
+    import os
+
+    data = Path(os.environ["VIBETRADER_DATA_DIR"])
+    (data / "settings.toml").write_text("[sec]\ncontact = Jo jo@mail.test\n", encoding="utf-8")
+    at = AppTest.from_file(str(UI / "pages" / "status.py")).run(timeout=30)
+    assert not at.exception and any("not valid" in w.value for w in at.warning)
+
+
+def test_valuation_page_shows_rklb(populated):
+    at = AppTest.from_file(str(UI / "pages" / "valuation.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert at.selectbox[0].value == "RKLB"
+    assert any("$45.71" in str(df.value.values) for df in at.dataframe)
+    assert any("file" in w.value for w in at.warning)  # no stored RKLB close → file price
+
+
+def test_valuation_page_writes_report(populated, research):
+    at = AppTest.from_file(str(UI / "pages" / "valuation.py")).run(timeout=30)
+    at.button[0].click().run(timeout=30)
+    assert not at.exception
+    assert list((research / "RKLB" / "reports").glob("*-recompute.md"))
+
+
+def test_valuation_page_bad_file(populated, research):
+    (research / "RKLB" / "valuation.yaml").write_text("ticker: RKLB\n", encoding="utf-8")
+    at = AppTest.from_file(str(UI / "pages" / "valuation.py")).run(timeout=30)
+    assert not at.exception and any("as_of" in e.value for e in at.error)
+
+
+def test_valuation_page_no_files(populated, research):
+    import shutil
+
+    shutil.rmtree(research / "RKLB")
+    at = AppTest.from_file(str(UI / "pages" / "valuation.py")).run(timeout=30)
+    assert not at.exception and len(at.info) > 0
+
+
+def _seed_facts(data_dir):
+    import json
+
+    from vibetrader.market.facts import parse_company_facts
+    from vibetrader.store.sqlite import PriceStore
+
+    doc = json.loads(
+        (Path(__file__).parent / "fixtures" / "companyfacts_sample.json").read_text(encoding="utf-8")
+    )
+    PriceStore(data_dir / "market.db").replace_facts("RKLB", parse_company_facts("RKLB", doc))
+
+
+def test_valuation_page_shows_facts_and_reality(populated, tmp_path):
+    _seed_facts(tmp_path)
+    at = AppTest.from_file(str(UI / "pages" / "valuation.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    heads = [h.value for h in at.subheader]
+    assert any("SEC" in h for h in heads) and any("Reality check" in h for h in heads)
+    assert any("$2.13B" in str(df.value.values) for df in at.dataframe)
+    assert any("比现在" in m.value for m in at.markdown)
+
+
+def test_valuation_page_explains_missing_facts(populated):
+    at = AppTest.from_file(str(UI / "pages" / "valuation.py")).run(timeout=30)
+    assert any("SEC" in c.value for c in at.caption)

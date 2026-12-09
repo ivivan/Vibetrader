@@ -1,0 +1,250 @@
+"""Fetch the latest daily prices into the local store. Run: python -m vibetrader.update"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from vibetrader.config import (
+    BENCHMARKS,
+    HISTORY_DAYS,
+    Settings,
+    load_user_settings,
+    sec_contact,
+    sec_setup_problem,
+)
+from vibetrader.importers.manual_csv import ManualCsvImporter, load_watchlist
+from vibetrader.market.events import (
+    EarningsProvider,
+    FilingsProvider,
+    NotAFiler,
+    SecFilings,
+    YahooEarnings,
+)
+from vibetrader.market.provider import PriceProvider
+from vibetrader.models import Trade
+from vibetrader.store.sqlite import PriceStore
+from vibetrader.valuation.params import list_tickers
+
+
+@dataclass
+class UpdateResult:
+    ticker: str
+    ok: bool
+    rows: int
+    message: str
+
+
+@dataclass
+class UpdateReport:
+    results: list[UpdateResult]
+
+    @property
+    def failed(self) -> list[UpdateResult]:
+        return [r for r in self.results if not r.ok]
+
+
+def tickers_to_update(trades: list[Trade], watchlist: list[str], today: date) -> dict[str, date]:
+    default = today - timedelta(days=HISTORY_DAYS)
+    starts: dict[str, date] = {}
+    for tr in trades:
+        if tr.ticker:
+            starts[tr.ticker] = min(starts.get(tr.ticker, default), tr.date)
+    for t in watchlist:
+        starts.setdefault(t, default)
+    earliest = min([*starts.values(), default])
+    for b in BENCHMARKS:
+        starts[b] = earliest
+    return starts
+
+
+def _update_one(
+    provider: PriceProvider, store: PriceStore, ticker: str, start: date, today: date
+) -> UpdateResult:
+    known = set(store.get_splits(ticker))
+    splits = provider.splits(ticker)
+    new_splits = [s for s in splits if s not in known]
+    first, last = store.first_date(ticker), store.last_date(ticker)
+
+    if last is None or new_splits:
+        # First download, or stored prices are on an old split basis: replace everything. Splits are
+        # recorded in the same transaction, so a failed fetch leaves the split "new" for the next run.
+        bars = provider.daily_bars(ticker, min(start, first or start), today)
+        if bars.empty:
+            raise ValueError(f"no data for {ticker}")
+        rows = store.replace_history(ticker, bars, splits)
+        return UpdateResult(ticker, True, rows, "split detected, full refetch" if last else f"{rows} rows")
+
+    new_rows = 0
+    if start < first:  # an older trade was added: backfill the gap
+        new_rows += store.upsert_prices(ticker, provider.daily_bars(ticker, start, first - timedelta(days=1)))
+    # Re-read the last stored day too, so a bar saved mid-session gets its final close.
+    bars = provider.daily_bars(ticker, last, today)
+    store.upsert_prices(ticker, bars)
+    new_rows += int((bars["date"] > last).sum()) if not bars.empty else 0
+    return UpdateResult(ticker, True, new_rows, f"{new_rows} new rows" if new_rows else "up to date")
+
+
+def run_update(
+    provider: PriceProvider, store: PriceStore, starts: dict[str, date], today: date, now: datetime
+) -> UpdateReport:
+    results = []
+    for ticker, start in starts.items():
+        try:
+            res = _update_one(provider, store, ticker, start, today)
+        except Exception as e:  # noqa: BLE001 - one bad ticker must not stop the rest
+            res = UpdateResult(ticker, False, 0, f"{type(e).__name__}: {e}")
+        store.log_fetch(ticker, res.ok, res.message, now)
+        results.append(res)
+    return UpdateReport(results)
+
+
+SEC_SETUP_MESSAGE = (
+    'skipped: add your contact to data/settings.toml as  [sec] contact = "Name email"  '
+    "(SEC requires it; see examples/settings.toml)"
+)
+FILINGS_LOOKBACK_DAYS = 365
+
+
+def _record(store: PriceStore, results: list[UpdateResult], res: UpdateResult, now: datetime) -> None:
+    store.log_fetch(res.ticker, res.ok, res.message, now)
+    results.append(res)
+
+
+def run_events_update(
+    earnings: EarningsProvider,
+    filings: FilingsProvider | None,
+    store: PriceStore,
+    tickers: list[str],
+    today: date,
+    now: datetime,
+    sec_problem: str | None = None,
+) -> UpdateReport:
+    """Earnings dates and SEC filings per ticker. Failures are reported per ticker and never stop the rest.
+
+    `filings=None` means SEC is not configured; `sec_problem` says why (shown on Data status).
+    """
+    results: list[UpdateResult] = []
+    since = today - timedelta(days=FILINGS_LOOKBACK_DAYS)
+    for t in tickers:
+        name = f"{t} earnings"
+        try:
+            events = earnings.earnings(t)
+            if events:  # an empty answer may be a Yahoo glitch: keep what we know
+                store.replace_earnings(t, events)
+            res = UpdateResult(
+                name, True, len(events), f"{len(events)} dates" if events else "no earnings dates"
+            )
+        except Exception as e:  # noqa: BLE001 - one bad ticker must not stop the rest
+            res = UpdateResult(name, False, 0, f"{type(e).__name__}: {e}")
+        _record(store, results, res, now)
+
+        if filings is None:
+            continue
+        name = f"{t} filings"
+        try:
+            found = filings.filings(t, since)
+            store.upsert_filings(found)
+            res = UpdateResult(name, True, len(found), f"{len(found)} filings in the last year")
+        except NotAFiler as e:
+            res = UpdateResult(name, True, 0, str(e))
+        except Exception as e:  # noqa: BLE001
+            res = UpdateResult(name, False, 0, f"{type(e).__name__}: {e}")
+        _record(store, results, res, now)
+
+    if filings is None:
+        msg = f"{SEC_SETUP_MESSAGE} [{sec_problem}]" if sec_problem else SEC_SETUP_MESSAGE
+        _record(store, results, UpdateResult("SEC filings", False, 0, msg), now)
+    else:  # replaces an earlier "not configured" row on Data status
+        _record(store, results, UpdateResult("SEC filings", True, 0, "contact configured"), now)
+    return UpdateReport(results)
+
+
+FACTS_REFRESH_DAYS = 30
+PERIODIC_FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
+
+
+def _facts_due(store: PriceStore, ticker: str, now: datetime) -> bool:
+    """Never fetched, a 10-Q/10-K filed since the last fetch, or the last fetch is a month old."""
+    last = store.last_ok_fetch(f"{ticker} facts")
+    if last is None or now - last > timedelta(days=FACTS_REFRESH_DAYS):
+        return True
+    filings = store.get_filings([ticker])
+    periodic = filings[filings["form"].isin(PERIODIC_FORMS)] if not filings.empty else filings
+    return not periodic.empty and max(periodic["filed"]) >= last.date()
+
+
+def run_facts_update(
+    provider: FilingsProvider | None, store: PriceStore, tickers: list[str], now: datetime
+) -> UpdateReport:
+    """SEC company facts for stocks with a valuation file. Runs after filings, so new 10-Qs are known.
+
+    `provider=None` (SEC not configured) → nothing; the "SEC filings" setup row already explains why.
+    """
+    results: list[UpdateResult] = []
+    if provider is None:
+        return UpdateReport(results)
+    for t in tickers:
+        if not _facts_due(store, t, now):
+            continue
+        name = f"{t} facts"
+        try:
+            facts = provider.company_facts(t)
+            store.replace_facts(t, facts)
+            if facts:
+                latest = max(f.period_end for f in facts)
+                res = UpdateResult(name, True, len(facts), f"{len(facts)} items, latest period {latest}")
+            else:
+                res = UpdateResult(name, True, 0, "no US-GAAP facts (foreign filer or no XBRL data)")
+        except NotAFiler as e:
+            res = UpdateResult(name, True, 0, str(e))
+        except Exception as e:  # noqa: BLE001 - one bad ticker must not stop the rest
+            res = UpdateResult(name, False, 0, f"{type(e).__name__}: {e}")
+        _record(store, results, res, now)
+    return UpdateReport(results)
+
+
+def event_tickers(trades: list[Trade], watchlist: list[str]) -> list[str]:
+    """Companies to fetch events for: everything traded or watched, minus the benchmark funds."""
+    out: list[str] = []
+    for t in [*(tr.ticker for tr in trades if tr.ticker), *watchlist]:
+        if t not in out and t not in BENCHMARKS:
+            out.append(t)
+    return out
+
+
+def default_event_providers(settings: Settings) -> tuple[EarningsProvider, FilingsProvider | None]:
+    contact = sec_contact(load_user_settings(settings.settings_path))
+    return YahooEarnings(), (SecFilings(contact) if contact else None)
+
+
+def sec_problem_for(settings: Settings) -> str | None:
+    return sec_setup_problem(settings.settings_path)
+
+
+def main() -> None:
+    from vibetrader.market.yahoo import YahooProvider
+
+    settings = Settings.from_env()
+    trades = ManualCsvImporter().read(settings.trades_path) if settings.trades_path.exists() else []
+    today = date.today()
+    watchlist = list(
+        dict.fromkeys([*load_watchlist(settings.watchlist_path), *list_tickers(settings.research_dir)])
+    )
+    starts = tickers_to_update(trades, watchlist, today)
+    store = PriceStore(settings.db_path)
+    report = run_update(YahooProvider(), store, starts, today, datetime.now())
+    earnings, filings = default_event_providers(settings)
+    events = run_events_update(
+        earnings, filings, store, event_tickers(trades, watchlist), today, datetime.now()
+    )
+    facts = run_facts_update(filings, store, list_tickers(settings.research_dir), datetime.now())
+    report = UpdateReport(report.results + events.results + facts.results)
+    for r in report.results:
+        print(f"{'OK  ' if r.ok else 'FAIL'} {r.ticker:<8} {r.message}")
+    sys.exit(1 if report.failed else 0)
+
+
+if __name__ == "__main__":
+    main()

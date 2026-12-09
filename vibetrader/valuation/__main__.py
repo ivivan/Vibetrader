@@ -1,0 +1,64 @@
+"""python -m vibetrader.valuation [TICKER] [--price P] [--write]
+
+Recomputes research/<TICKER>/valuation.yaml against the latest stored close and prints the report, so a
+Claude Code session never does the arithmetic itself. No ticker: list the tickers with a valuation file.
+Exit code: 0 ok, 1 the result has error checks, 2 the file cannot be used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+
+from vibetrader.config import Settings
+from vibetrader.services import Service
+from vibetrader.valuation.params import ValuationError
+from vibetrader.valuation.report import render_report
+
+
+def _price(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"price must be a number > 0, got {text}")
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m vibetrader.valuation", description=__doc__.split("\n")[2]
+    )
+    parser.add_argument("ticker", nargs="?", help="e.g. RKLB; omit to list valuation files")
+    parser.add_argument("--price", type=_price, help="what-if price instead of the latest stored close")
+    parser.add_argument("--write", action="store_true", help="save the report to research/<TICKER>/reports/")
+    parser.add_argument(
+        "--facts", action="store_true", help="only the latest SEC facts and the reality check"
+    )
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # reports are Chinese; Windows consoles default to cp1252
+
+    svc = Service(Settings.from_env())
+    if not args.ticker:
+        print("\n".join(svc.valuation_tickers()))
+        return 0
+    try:
+        view = svc.valuation(args.ticker, args.price)
+    except (ValuationError, FileNotFoundError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    if args.facts:
+        if view.facts is None:
+            print(f"No SEC facts for {view.file.ticker} yet: set the SEC contact and run Update prices.")
+        else:
+            print(view.facts.drop(columns=["链接"]).to_string(index=False))
+            print("\n".join(["", *view.reality]))
+        return 0
+    print(render_report(view.file, view.result, view.raw_facts))
+    if args.write:
+        print(f"written: {svc.write_report(args.ticker, args.price)}")
+    return 1 if any(c.level == "error" for c in view.result.checks) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

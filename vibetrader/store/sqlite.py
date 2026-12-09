@@ -1,0 +1,260 @@
+"""Local SQLite store for daily prices, splits and the fetch log."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from datetime import date, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from vibetrader.models import EarningsEvent, Fact, Filing, Split
+
+EARNINGS_COLUMNS = ["ticker", "when", "eps_estimate", "eps_reported", "surprise_pct"]
+FILING_COLUMNS = ["ticker", "cik", "accession", "form", "filed", "report_date", "items", "description", "url"]
+PRICE_COLUMNS = ["ticker", "date", "open", "high", "low", "close", "volume"]
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS prices(ticker TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL,
+    volume REAL, PRIMARY KEY(ticker, date));
+CREATE TABLE IF NOT EXISTS splits(ticker TEXT, date TEXT, ratio REAL, PRIMARY KEY(ticker, date));
+CREATE TABLE IF NOT EXISTS earnings(ticker TEXT, ts TEXT, eps_estimate REAL, eps_reported REAL,
+    surprise_pct REAL, PRIMARY KEY(ticker, ts));
+CREATE TABLE IF NOT EXISTS filings(ticker TEXT, cik INTEGER, accession TEXT, form TEXT, filed TEXT,
+    report_date TEXT, items TEXT, description TEXT, url TEXT, PRIMARY KEY(ticker, accession));
+CREATE TABLE IF NOT EXISTS fetch_log(id INTEGER PRIMARY KEY, ticker TEXT, at TEXT, ok INTEGER, message TEXT);
+CREATE TABLE IF NOT EXISTS facts(ticker TEXT, cik INTEGER, item TEXT, value REAL, period_end TEXT, form TEXT,
+    accession TEXT, filed TEXT, tag TEXT, period_start TEXT, PRIMARY KEY(ticker, item));
+"""
+
+
+class PriceStore:
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._conn() as c:
+            # Upgrade: filings were first keyed by accession alone, so share classes sharing a CIK
+            # (GOOGL/GOOG) overwrote each other. Filings are re-fetchable, so drop and recreate.
+            row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='filings'").fetchone()
+            if row and "accession TEXT PRIMARY KEY" in row[0]:
+                c.execute("DROP TABLE filings")
+            c.executescript(_SCHEMA)
+
+    @contextmanager
+    def _conn(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _rows(ticker: str, bars: pd.DataFrame):
+        for r in bars.itertuples(index=False):
+            yield (ticker, r.date.isoformat(), r.open, r.high, r.low, r.close, r.volume)
+
+    def upsert_prices(self, ticker: str, bars: pd.DataFrame) -> int:
+        rows = list(self._rows(ticker, bars))
+        with self._conn() as c:
+            c.executemany("INSERT OR REPLACE INTO prices VALUES (?,?,?,?,?,?,?)", rows)
+        return len(rows)
+
+    def replace_prices(self, ticker: str, bars: pd.DataFrame) -> int:
+        rows = list(self._rows(ticker, bars))
+        with self._conn() as c:
+            c.execute("DELETE FROM prices WHERE ticker = ?", (ticker,))
+            c.executemany("INSERT INTO prices VALUES (?,?,?,?,?,?,?)", rows)
+        return len(rows)
+
+    def get_prices(
+        self, tickers: list[str] | None = None, start: date | None = None, end: date | None = None
+    ) -> pd.DataFrame:
+        sql, args = "SELECT * FROM prices WHERE 1=1", []
+        if tickers is not None:
+            sql += f" AND ticker IN ({','.join('?' * len(tickers))})"
+            args += list(tickers)
+        if start is not None:
+            sql += " AND date >= ?"
+            args.append(start.isoformat())
+        if end is not None:
+            sql += " AND date <= ?"
+            args.append(end.isoformat())
+        sql += " ORDER BY ticker, date"
+        with self._conn() as c:
+            df = pd.read_sql_query(sql, c, params=args)
+        df = df.reindex(columns=PRICE_COLUMNS)
+        df["date"] = [date.fromisoformat(d) for d in df["date"]]
+        return df
+
+    def replace_history(self, ticker: str, bars: pd.DataFrame, splits: list[Split]) -> int:
+        """Replace all prices for ticker and record splits in one transaction (all or nothing)."""
+        rows = list(self._rows(ticker, bars))
+        with self._conn() as c:
+            c.execute("DELETE FROM prices WHERE ticker = ?", (ticker,))
+            c.executemany("INSERT INTO prices VALUES (?,?,?,?,?,?,?)", rows)
+            c.executemany(
+                "INSERT OR REPLACE INTO splits VALUES (?,?,?)",
+                [(s.ticker, s.date.isoformat(), s.ratio) for s in splits],
+            )
+        return len(rows)
+
+    def first_date(self, ticker: str) -> date | None:
+        with self._conn() as c:
+            (d,) = c.execute("SELECT MIN(date) FROM prices WHERE ticker = ?", (ticker,)).fetchone()
+        return date.fromisoformat(d) if d else None
+
+    def last_date(self, ticker: str) -> date | None:
+        with self._conn() as c:
+            (d,) = c.execute("SELECT MAX(date) FROM prices WHERE ticker = ?", (ticker,)).fetchone()
+        return date.fromisoformat(d) if d else None
+
+    def upsert_splits(self, splits: list[Split]) -> None:
+        with self._conn() as c:
+            c.executemany(
+                "INSERT OR REPLACE INTO splits VALUES (?,?,?)",
+                [(s.ticker, s.date.isoformat(), s.ratio) for s in splits],
+            )
+
+    def get_splits(self, ticker: str | None = None) -> list[Split]:
+        sql, args = "SELECT ticker, date, ratio FROM splits", []
+        if ticker is not None:
+            sql += " WHERE ticker = ?"
+            args.append(ticker)
+        with self._conn() as c:
+            rows = c.execute(sql + " ORDER BY ticker, date", args).fetchall()
+        return [Split(t, date.fromisoformat(d), r) for t, d, r in rows]
+
+    @staticmethod
+    def _tickers_clause(tickers: list[str] | None, args: list) -> str:
+        if tickers is None:
+            return ""
+        args += list(tickers)
+        return f" AND ticker IN ({','.join('?' * len(tickers))})"
+
+    def replace_earnings(self, ticker: str, events: list[EarningsEvent]) -> None:
+        """Replace a ticker's earnings rows: companies move dates, so stale future rows must go."""
+        with self._conn() as c:
+            c.execute("DELETE FROM earnings WHERE ticker = ?", (ticker,))
+            c.executemany(
+                "INSERT OR REPLACE INTO earnings VALUES (?,?,?,?,?)",
+                [
+                    (e.ticker, e.when.isoformat(), e.eps_estimate, e.eps_reported, e.surprise_pct)
+                    for e in events
+                ],
+            )
+
+    def get_earnings(self, tickers: list[str] | None = None) -> pd.DataFrame:
+        args: list = []
+        sql = "SELECT ticker, ts AS 'when', eps_estimate, eps_reported, surprise_pct FROM earnings WHERE 1=1"
+        sql += self._tickers_clause(tickers, args) + " ORDER BY ticker, ts"
+        with self._conn() as c:
+            df = pd.read_sql_query(sql, c, params=args)
+        df["when"] = pd.Series([datetime.fromisoformat(v) for v in df["when"]], dtype=object)
+        return df.reindex(columns=EARNINGS_COLUMNS)
+
+    def upsert_filings(self, filings: list[Filing]) -> None:
+        with self._conn() as c:
+            c.executemany(
+                "INSERT OR REPLACE INTO filings VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        f.ticker,
+                        f.cik,
+                        f.accession,
+                        f.form,
+                        f.filed.isoformat(),
+                        f.report_date.isoformat() if f.report_date else None,
+                        f.items,
+                        f.description,
+                        f.url,
+                    )
+                    for f in filings
+                ],
+            )
+
+    def get_filings(
+        self, tickers: list[str] | None = None, since: date | None = None, until: date | None = None
+    ) -> pd.DataFrame:
+        args: list = []
+        sql = "SELECT * FROM filings WHERE 1=1" + self._tickers_clause(tickers, args)
+        if since is not None:
+            sql += " AND filed >= ?"
+            args.append(since.isoformat())
+        if until is not None:
+            sql += " AND filed <= ?"
+            args.append(until.isoformat())
+        with self._conn() as c:
+            df = pd.read_sql_query(sql + " ORDER BY filed DESC, accession DESC", c, params=args)
+        df = df.reindex(columns=FILING_COLUMNS)
+        df["filed"] = [date.fromisoformat(d) for d in df["filed"]]
+        df["report_date"] = [date.fromisoformat(d) if isinstance(d, str) else None for d in df["report_date"]]
+        return df
+
+    def log_fetch(self, ticker: str, ok: bool, message: str, at: datetime) -> None:
+        with self._conn() as c:
+            c.execute(
+                "INSERT INTO fetch_log(ticker, at, ok, message) VALUES (?,?,?,?)",
+                (ticker, at.isoformat(timespec="seconds"), int(ok), message),
+            )
+
+    def replace_facts(self, ticker: str, facts: list[Fact]) -> None:
+        """A fetch returns the latest value of every item, so it replaces the ticker's previous set."""
+        with self._conn() as c:
+            c.execute("DELETE FROM facts WHERE ticker = ?", (ticker,))
+            c.executemany(
+                "INSERT INTO facts VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        f.ticker,
+                        f.cik,
+                        f.item,
+                        f.value,
+                        f.period_end.isoformat(),
+                        f.form,
+                        f.accession,
+                        f.filed.isoformat() if f.filed else None,
+                        f.tag,
+                        f.period_start.isoformat() if f.period_start else None,
+                    )
+                    for f in facts
+                ],
+            )
+
+    def get_facts(self, ticker: str) -> list[Fact]:
+        def day(s):
+            return date.fromisoformat(s) if s else None
+
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT ticker, cik, item, value, period_end, form, accession, filed, tag, period_start"
+                " FROM facts WHERE ticker = ? ORDER BY item",
+                (ticker,),
+            ).fetchall()
+        return [
+            Fact(t, cik, i, v, day(pe), fm, a, day(fd), tg, day(ps))
+            for t, cik, i, v, pe, fm, a, fd, tg, ps in rows
+        ]
+
+    def last_ok_fetch(self, name: str) -> datetime | None:
+        """When the fetch-log entry `name` (e.g. "RKLB facts") last succeeded."""
+        with self._conn() as c:
+            (at,) = c.execute("SELECT MAX(at) FROM fetch_log WHERE ticker = ? AND ok = 1", (name,)).fetchone()
+        return datetime.fromisoformat(at) if at else None
+
+    def fetch_status(self) -> pd.DataFrame:
+        sql = """
+        WITH t AS (SELECT ticker FROM prices UNION SELECT ticker FROM fetch_log),
+             last AS (SELECT ticker, MAX(id) AS id FROM fetch_log GROUP BY ticker)
+        SELECT t.ticker,
+               (SELECT MAX(date) FROM prices p WHERE p.ticker = t.ticker) AS last_date,
+               f.at AS last_fetch_at, f.ok AS ok, f.message AS message
+        FROM t LEFT JOIN last ON last.ticker = t.ticker LEFT JOIN fetch_log f ON f.id = last.id
+        ORDER BY t.ticker
+        """
+        with self._conn() as c:
+            df = pd.read_sql_query(sql, c)
+        df["last_date"] = [date.fromisoformat(d) if isinstance(d, str) else None for d in df["last_date"]]
+        df["ok"] = df["ok"].map(lambda v: None if pd.isna(v) else bool(v)).astype(object)
+        return df

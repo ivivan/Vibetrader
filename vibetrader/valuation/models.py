@@ -1,0 +1,98 @@
+"""The three valuation models from the scenario-valuation skill. All money in USD, per-share output."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    name: str
+    label: str
+    required: tuple[str, ...]
+    optional: dict[str, float]  # input → default
+    formula: Callable[[dict[str, float]], float]  # equity value (before dividing by shares)
+    default_sensitivity: tuple[str, str]
+    solve: tuple[str, ...]  # inputs the implied expectation solves for, most important first
+
+
+def _discount(i: dict[str, float]) -> float:
+    return (1 + i["discount_rate"]) ** i["years"]
+
+
+MODELS: dict[str, ModelSpec] = {
+    "ev_ebitda": ModelSpec(
+        "ev_ebitda",
+        "EV/EBITDA",
+        ("ebitda", "ev_ebitda", "net_debt", "diluted_shares"),
+        {},
+        lambda i: i["ebitda"] * i["ev_ebitda"] - i["net_debt"],
+        ("ebitda", "ev_ebitda"),
+        ("ebitda", "ev_ebitda"),
+    ),
+    "ev_sales": ModelSpec(
+        "ev_sales",
+        "远期 EV/Sales",
+        ("revenue", "ev_sales", "net_debt", "diluted_shares"),
+        {"discount_rate": 0.0, "years": 0.0},
+        lambda i: i["revenue"] * i["ev_sales"] / _discount(i) - i["net_debt"],
+        ("revenue", "ev_sales"),
+        ("revenue", "ev_sales"),
+    ),
+    "risk_adjusted_revenue": ModelSpec(
+        "risk_adjusted_revenue",
+        "风险调整远期收入",
+        (
+            "revenue",
+            "ev_sales",
+            "discount_rate",
+            "years",
+            "success_rate",
+            "remaining_cash",
+            "net_debt",
+            "diluted_shares",
+        ),
+        {},
+        lambda i: (
+            i["revenue"] * i["ev_sales"] / _discount(i) * i["success_rate"]
+            + i["remaining_cash"]
+            - i["net_debt"]
+        ),
+        ("success_rate", "diluted_shares"),
+        ("success_rate", "revenue"),
+    ),
+}
+
+
+def _complete(model: str, inputs: dict[str, float]) -> dict[str, float]:
+    spec = MODELS[model]
+    missing = [name for name in spec.required if name not in inputs]
+    if missing:
+        raise ValueError(f"missing input: {', '.join(missing)}")
+    if inputs["diluted_shares"] <= 0:
+        raise ValueError("diluted_shares must be > 0")
+    full = {**spec.optional, **inputs}
+    if full.get("discount_rate", 0) <= -1 or full.get("years", 0) < 0:
+        raise ValueError("discount_rate must be above -100% and years >= 0")
+    return full
+
+
+def value_per_share(model: str, inputs: dict[str, float]) -> float:
+    i = _complete(model, inputs)
+    return MODELS[model].formula(i) / i["diluted_shares"]
+
+
+def implied(model: str, base: dict[str, float], price: float) -> dict[str, float]:
+    """For each input in MODELS[model].solve: the value that makes the base case worth `price`, others held.
+
+    Each solved input enters the formula linearly, so two evaluations give the exact answer.
+    An input with no effect (e.g. revenue when the multiple is 0) is left out.
+    """
+    out = {}
+    for name in MODELS[model].solve:
+        v0 = value_per_share(model, {**base, name: 0.0})
+        v1 = value_per_share(model, {**base, name: 1.0})
+        if v1 != v0:
+            out[name] = (price - v0) / (v1 - v0)
+    return out

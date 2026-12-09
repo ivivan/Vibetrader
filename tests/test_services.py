@@ -1,0 +1,380 @@
+import math
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import pytest
+
+from vibetrader.config import Settings
+from vibetrader.market.events import FakeEvents
+from vibetrader.market.provider import FakeProvider
+from vibetrader.models import EarningsEvent, Filing, LedgerError, Split
+from vibetrader.services import Service
+
+TODAY = date(2026, 1, 9)
+HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
+TRADES = [
+    "2026-01-02,DEPOSIT,,,,10000,,,broker-a,",
+    "2026-01-02,BUY,AAPL,10,100,,,swing,broker-a,",
+    "2026-01-05,BUY,MSFT,5,200,,,long-term,broker-b,breakout",
+]
+
+
+def daily(base: float, step: float = 0.0) -> pd.DataFrame:
+    days = pd.bdate_range("2025-01-01", TODAY).date
+    start = list(days).index(date(2026, 1, 2))
+    closes = [base + step * (i - start) for i in range(len(days))]
+    return pd.DataFrame(
+        {"date": days, "open": closes, "high": closes, "low": closes, "close": closes, "volume": 1.0}
+    )
+
+
+BARS = {"AAPL": daily(100, 1), "MSFT": daily(200), "SPY": daily(400, 4), "QQQ": daily(300), "AMZN": daily(50)}
+
+
+ET = ZoneInfo("America/New_York")
+
+
+def _ev(t, d, hour=16, est=1.5, rep=None, surprise=None):
+    return EarningsEvent(t, datetime(d.year, d.month, d.day, hour, tzinfo=ET), est, rep, surprise)
+
+
+def _filing(t, acc, filed, form="8-K", desc="Current report: Results of operations (2.02)"):
+    return Filing(t, 1, acc, form, filed, None, "2.02", desc, f"https://www.sec.gov/x/{acc}")
+
+
+EVENTS = FakeEvents(
+    earnings={
+        "AAPL": [
+            _ev("AAPL", date(2026, 1, 15), hour=7),
+            _ev("AAPL", date(2025, 10, 30), rep=1.6, surprise=6.7),
+        ],
+        "MSFT": [_ev("MSFT", date(2026, 2, 20))],
+        "AMZN": [_ev("AMZN", date(2026, 1, 12))],
+    },
+    filings={
+        "AAPL": [
+            _filing("AAPL", "a1", date(2026, 1, 7)),
+            _filing("AAPL", "a0", date(2025, 12, 1), form="10-Q"),
+        ],
+        "MSFT": [],
+        "AMZN": [_filing("AMZN", "z1", date(2026, 1, 7))],
+    },
+)
+
+
+def make(tmp_path, trades=TRADES, provider=None, events=(EVENTS, EVENTS)):
+    (tmp_path / "trades.csv").write_text(HEADER + "\n".join(trades) + "\n", encoding="utf-8")
+    (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
+    svc = Service(
+        Settings(tmp_path), provider=provider or FakeProvider(BARS), today=lambda: TODAY, events=events
+    )
+    svc.run_update()
+    return svc
+
+
+def test_daily_review_end_to_end(tmp_path):
+    svc = make(tmp_path)
+    assert svc.latest_day() == TODAY
+    r = svc.daily_review(date(2026, 1, 5))
+    assert r.account["total"] == pytest.approx(10010)
+    assert r.account["day_change"] == pytest.approx(10)
+    assert r.trades["ticker"].tolist() == ["MSFT"] and r.trades["note"].tolist() == ["breakout"]
+    assert r.positions["ticker"].tolist() == ["AAPL", "MSFT"]
+    assert r.benchmarks["SPY"] == pytest.approx(0.01) and r.benchmarks["QQQ"] == 0
+    assert r.warnings == []
+
+
+def test_daily_review_lists_position_sold_out_that_day(tmp_path):
+    svc = make(tmp_path, trades=[*TRADES, "2026-01-07,SELL,AAPL,10,110,,,swing,broker-a,"])
+    r = svc.daily_review(date(2026, 1, 7))
+    row = r.positions.set_index("ticker").loc["AAPL"]
+    assert row["shares"] == 0 and row["day_pnl"] == pytest.approx(10 * (110 - 102))  # prev close 01-06 is 102
+    assert r.positions["day_pnl"].sum() == pytest.approx(r.account["day_change"])
+
+
+def test_daily_review_warns_on_missing_price(tmp_path):
+    svc = make(tmp_path, provider=FakeProvider(BARS, fail={"MSFT"}))
+    r = svc.daily_review(date(2026, 1, 5))
+    assert any("MSFT" in w for w in r.warnings)
+    assert math.isnan(r.account["total"])
+
+
+def test_split_applied_through_service(tmp_path):
+    split = Split("AAPL", date(2026, 1, 6), 2.0)
+    svc = make(tmp_path, provider=FakeProvider(BARS, splits={"AAPL": [split]}))
+    h = svc.holdings().set_index("ticker")
+    assert h.loc["AAPL", "shares"] == 20 and h.loc["AAPL", "avg_cost"] == pytest.approx(50)
+    assert "sma50" in h.columns
+    prices, trades = svc.position_detail("AAPL")
+    assert trades["shares"].tolist() == [10]
+    assert {"date", "close", "sma50", "sma200"} <= set(prices.columns)
+
+
+def test_allocation_includes_cash_and_sums_to_one(tmp_path):
+    svc = make(tmp_path)
+    by_ticker = svc.allocation("ticker")
+    assert "Cash" in by_ticker["label"].tolist()
+    assert by_ticker["weight"].sum() == pytest.approx(1)
+    by_strategy = svc.allocation("strategy").set_index("label")
+    assert set(by_strategy.index) == {"swing", "long-term", "Cash"}
+
+
+def test_trades_filters(tmp_path):
+    svc = make(tmp_path)
+    assert svc.trades(strategy="swing")["ticker"].tolist() == ["AAPL"]
+    assert svc.trades(account="broker-b")["ticker"].tolist() == ["MSFT"]
+    assert len(svc.trades(start=date(2026, 1, 3))) == 1
+
+
+def test_watchlist_and_status(tmp_path):
+    svc = make(tmp_path)
+    w = svc.watchlist_table()
+    assert w["ticker"].tolist() == ["AMZN"] and w["close"].tolist() == [50]
+    st = svc.data_status().set_index("ticker")
+    assert {"AAPL", "MSFT", "SPY", "QQQ", "AMZN"} <= set(st.index)
+    assert not st["stale"].any()
+
+
+def test_account_history_defaults(tmp_path):
+    h = make(tmp_path).account_history()
+    assert h["date"].iloc[0] == date(2026, 1, 2) and h["date"].iloc[-1] == TODAY
+
+
+SIGNALS = ["rsi14", "above_sma50", "above_sma200", "macd_above_signal", "atr_pct", "volume_ratio"]
+
+
+def test_holdings_and_watchlist_have_signal_columns(tmp_path):
+    svc = make(tmp_path)
+    h = svc.holdings().set_index("ticker")
+    assert set(SIGNALS) <= set(h.columns)
+    # AAPL was bought recently but still gets a full history, so indicators are available
+    assert h.loc["AAPL", "rsi14"] == 100  # rises 1/day in the fake data
+    assert bool(h.loc["AAPL", "above_sma50"]) is True
+    w = svc.watchlist_table()  # AMZN: a year of flat prices
+    assert set(SIGNALS) <= set(w.columns)
+    assert w["atr_pct"].tolist() == [0] and w["above_sma200"].tolist() == [False]
+
+
+def test_position_detail_has_technicals(tmp_path):
+    prices, _ = make(tmp_path).position_detail("AAPL")
+    assert {"open", "high", "low", "close", "volume", "rsi14", "macd", "bb_upper", "atr14"} <= set(
+        prices.columns
+    )
+
+
+def test_benchmark_prices(tmp_path):
+    bp = make(tmp_path).benchmark_prices(date(2026, 1, 2), TODAY)
+    assert set(bp["ticker"]) == {"SPY", "QQQ"} and bp["date"].min() == date(2026, 1, 2)
+
+
+def test_ledger_error_propagates(tmp_path):
+    svc = make(tmp_path)
+    (tmp_path / "trades.csv").write_text(HEADER + "2026-01-02,SELL,AAPL,1,1,,,,,\n", encoding="utf-8")
+    with pytest.raises(LedgerError):
+        svc.holdings()
+
+
+def test_empty_store(tmp_path):
+    svc = Service(Settings(tmp_path), provider=FakeProvider({}), today=lambda: TODAY, events=(EVENTS, None))
+    assert svc.latest_day() is None and svc.trading_days() == []
+
+
+# --- events ---------------------------------------------------------------------------------------------
+
+
+def test_update_fetches_events_for_traded_and_watched_not_benchmarks(tmp_path):
+    svc = make(tmp_path)
+    assert set(svc.store.get_earnings()["ticker"]) == {"AAPL", "MSFT", "AMZN"}
+    st = svc.data_status().set_index("ticker")
+    assert st.loc["AAPL earnings", "kind"] == "earnings" and st.loc["AAPL", "kind"] == "prices"
+    assert not st["stale"].any()
+
+
+def test_next_earnings_columns_in_holdings_and_watchlist(tmp_path):
+    svc = make(tmp_path)
+    h = svc.holdings().set_index("ticker")
+    assert h.loc["AAPL", "next_earnings"] == date(2026, 1, 15)
+    assert h.loc["AAPL", "days_to_earnings"] == 6 and h.loc["AAPL", "earnings_timing"] == "before open"
+    w = svc.watchlist_table().set_index("ticker")
+    assert w.loc["AMZN", "days_to_earnings"] == 3
+
+
+def test_daily_review_upcoming_earnings_and_new_filings(tmp_path):
+    svc = make(tmp_path)
+    r = svc.daily_review(date(2026, 1, 7))
+    assert r.upcoming_earnings["ticker"].tolist() == ["AAPL"]  # held, within 14 days; AMZN is watch-only
+    assert r.upcoming_earnings["days"].tolist() == [8]
+    assert sorted(r.new_filings["ticker"]) == ["AAPL", "AMZN"]  # filed since previous close
+    assert "url" in r.new_filings.columns
+
+
+def test_earnings_history_and_filings_for_position(tmp_path):
+    svc = make(tmp_path)
+    eh = svc.earnings_history("AAPL")
+    assert eh["date"].tolist() == [date(2026, 1, 15), date(2025, 10, 30)]
+    assert eh["surprise_pct"].iloc[1] == 6.7
+    assert svc.filings(["AAPL"])["accession"].tolist() == ["a1", "a0"]
+
+
+def test_without_sec_contact_status_explains(tmp_path):
+    svc = make(tmp_path, events=(EVENTS, None))
+    st = svc.data_status().set_index("ticker")
+    assert st.loc["SEC filings", "ok"] is False and "settings.toml" in st.loc["SEC filings", "message"]
+    assert svc.sec_configured() is False
+
+
+def test_sec_configured_reads_settings(tmp_path):
+    svc = make(tmp_path)
+    svc.settings.settings_path.write_text("[sec]\ncontact = 'Jo jo@mail.test'\n", encoding="utf-8")
+    assert svc.sec_configured() is True
+
+
+def test_sec_setup_row_kind(tmp_path):
+    st = make(tmp_path, events=(EVENTS, None)).data_status().set_index("ticker")
+    assert st.loc["SEC filings", "kind"] == "setup"
+
+
+VALUATION = """
+ticker: NVDA
+as_of: 2026-01-08
+model: ev_sales
+price: {value: 90, date: 2026-01-07}
+scenarios:
+  bear: {revenue: 100B, ev_sales: 5, net_debt: -50B, diluted_shares: 25B}
+  base: {revenue: 150B, ev_sales: 10, net_debt: -50B, diluted_shares: 25B}
+  bull: {revenue: 200B, ev_sales: 15, net_debt: -50B, diluted_shares: 25B}
+"""
+
+
+def make_research(tmp_path, provider=None, events=(EVENTS, EVENTS)):
+    research = tmp_path / "research"
+    (research / "NVDA").mkdir(parents=True)
+    (research / "NVDA" / "valuation.yaml").write_text(VALUATION, encoding="utf-8")
+    (research / "NVDA" / "changelog.md").write_text("| 日期 |\n", encoding="utf-8")
+    (research / "notes").mkdir()  # a folder without valuation.yaml is ignored
+    (tmp_path / "trades.csv").write_text(HEADER + "\n".join(TRADES) + "\n", encoding="utf-8")
+    (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
+    bars = {**BARS, "NVDA": daily(62)}
+    svc = Service(
+        Settings(tmp_path, research_dir=research),
+        provider=provider or FakeProvider(bars),
+        today=lambda: TODAY,
+        events=events,
+    )
+    svc.run_update()
+    return svc
+
+
+def test_settings_research_dir_from_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("VIBETRADER_RESEARCH_DIR", str(tmp_path))
+    assert Settings.from_env().research_dir == tmp_path
+    monkeypatch.delenv("VIBETRADER_RESEARCH_DIR")
+    assert Settings.from_env().research_dir == Path("research")
+    assert Settings(tmp_path).research_dir is None
+
+
+def test_valuation_tickers_join_update(tmp_path):
+    svc = make_research(tmp_path)
+    assert svc.valuation_tickers() == ["NVDA"]
+    st = svc.data_status().set_index("ticker")
+    assert "NVDA" in st.index and "NVDA earnings" in st.index
+
+
+def test_valuation_uses_stored_close(tmp_path):
+    svc = make_research(tmp_path)
+    view = svc.valuation("NVDA")
+    assert view.result.price == 62 and view.result.price_date == TODAY
+    assert view.result.value("base") == pytest.approx((1500e9 + 50e9) / 25e9)
+    assert view.table.iloc[1]["每股价值"] == "$62.00"
+    assert view.changelog.startswith("| 日期 |")
+
+
+def test_valuation_falls_back_to_file_price(tmp_path):
+    bars = {**BARS, "NVDA": daily(62)}
+    svc = make_research(tmp_path, provider=FakeProvider(bars, fail={"NVDA"}))
+    view = svc.valuation("NVDA")
+    assert view.result.price == 90 and view.result.price_from_file
+
+
+def test_write_report(tmp_path):
+    svc = make_research(tmp_path)
+    path = svc.write_report("NVDA")
+    assert path == tmp_path / "research" / "NVDA" / "reports" / f"{TODAY}-recompute.md"
+    assert "# NVDA 估值更新" in path.read_text(encoding="utf-8")
+
+
+def test_no_research_dir_means_no_valuations(tmp_path):
+    svc = make(tmp_path)
+    assert svc.valuation_tickers() == []
+
+
+def test_what_if_price_labelled_and_written_separately(tmp_path):
+    svc = make_research(tmp_path)
+    real = svc.write_report("NVDA")
+    what_if = svc.write_report("NVDA", price=80)
+    assert what_if != real and what_if.name == f"{TODAY}-whatif-80.md"
+    text = what_if.read_text(encoding="utf-8")
+    assert "假设价格" in text and "what_if: true" in text
+    assert "收盘价" in real.read_text(encoding="utf-8")
+
+
+def test_file_ticker_must_match_folder(tmp_path):
+    svc = make_research(tmp_path)
+    path = tmp_path / "research" / "NVDA" / "valuation.yaml"
+    path.write_text(VALUATION.replace("ticker: NVDA", "ticker: NVDX"), encoding="utf-8")
+    view = svc.valuation("NVDA")
+    assert view.result.price == 62  # still priced by folder ticker
+    assert any(c.level == "error" and "NVDX" in c.message for c in view.result.checks)
+
+
+def test_update_fetches_facts_for_valuation_tickers_only(tmp_path):
+    svc = make_research(tmp_path)
+    st = svc.data_status().set_index("ticker")
+    assert st.loc["NVDA facts", "kind"] == "facts"
+    assert "AAPL facts" not in st.index and "AMZN facts" not in st.index
+
+
+def test_valuation_shows_facts_and_reality(tmp_path):
+    from vibetrader.models import Fact
+
+    rev = Fact(
+        "NVDA",
+        1045810,
+        "revenue_ttm",
+        120e9,
+        date(2025, 10, 26),
+        "10-Q",
+        "0001-25-1",
+        date(2025, 11, 20),
+        "T",
+    )
+    shares = Fact(
+        "NVDA",
+        1045810,
+        "shares_outstanding",
+        24.4e9,
+        date(2025, 11, 14),
+        "10-Q",
+        "0001-25-1",
+        date(2025, 11, 20),
+        "dei:EntityCommonStockSharesOutstanding",
+    )
+    filer = FakeEvents(earnings=EVENTS._earnings, filings=EVENTS._filings, facts={"NVDA": [rev, shares]})
+    svc = make_research(tmp_path, events=(EVENTS, filer))
+    view = svc.valuation("NVDA")
+    assert list(view.facts["项目"]) == ["近12个月收入", "已发行股数（总股本）"]
+    assert view.result.share_change["base"] == pytest.approx(25 / 24.4 - 1)
+    assert any("比现在" in line for line in view.reality)
+    assert "最新财报数据（SEC）" in svc.write_report("NVDA").read_text(encoding="utf-8")
+
+
+def test_valuation_without_facts(tmp_path):
+    view = make_research(tmp_path).valuation("NVDA")
+    assert view.facts is None and view.reality == []
+
+
+def test_valuation_explains_why_no_facts(tmp_path):
+    view = make_research(tmp_path).valuation("NVDA")  # SEC configured in the fake, NVDA not a filer there
+    assert "not an SEC filer" in view.facts_note

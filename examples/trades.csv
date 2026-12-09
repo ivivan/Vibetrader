@@ -1,0 +1,7 @@
+date,action,ticker,shares,price,amount,fees,strategy,account,note
+2024-05-01,DEPOSIT,,,,60000,,,broker-a,initial funding
+2024-05-20,BUY,NVDA,10,947.80,,1,long-term,broker-a,bought before the 10:1 split
+2025-06-03,BUY,AAPL,50,203.27,,1,long-term,broker-a,
+2025-06-04,BUY,MSFT,20,463.87,,1,swing,broker-b,breakout
+2025-09-15,SELL,AAPL,20,236.70,,1,swing,broker-a,trim into strength
+2025-10-01,DEPOSIT,,,,5000,,,broker-b,

@@ -1,0 +1,89 @@
+import pytest
+
+from vibetrader.valuation.models import MODELS, implied, value_per_share
+from vibetrader.valuation.params import MODEL_NAMES
+
+RKLB = {
+    "bear": {"revenue": 2.2e9, "ev_sales": 6, "net_debt": 3.0e9, "diluted_shares": 750e6},
+    "base": {"revenue": 3.4e9, "ev_sales": 10, "net_debt": 2.0e9, "diluted_shares": 700e6},
+    "bull": {"revenue": 5.0e9, "ev_sales": 14, "net_debt": 1.2e9, "diluted_shares": 660e6},
+}
+
+
+def test_models_match_param_names():
+    assert set(MODELS) == set(MODEL_NAMES)
+
+
+@pytest.mark.parametrize(("scenario", "expected"), [("bear", 13.6), ("base", 45.71), ("bull", 104.24)])
+def test_ev_sales_reproduces_rklb(scenario, expected):
+    assert value_per_share("ev_sales", RKLB[scenario]) == pytest.approx(expected, abs=0.005)
+
+
+def test_ev_sales_discounting():
+    inputs = {**RKLB["base"], "discount_rate": 0.10, "years": 2}
+    assert value_per_share("ev_sales", inputs) == pytest.approx((34e9 / 1.21 - 2e9) / 700e6)
+
+
+def test_net_cash_adds_value():
+    inputs = {**RKLB["base"], "net_debt": -1.0e9}
+    assert value_per_share("ev_sales", inputs) == pytest.approx(35e9 / 700e6)
+
+
+def test_ev_ebitda():
+    inputs = {"ebitda": 500e6, "ev_ebitda": 20, "net_debt": -1e9, "diluted_shares": 220e6}
+    assert value_per_share("ev_ebitda", inputs) == pytest.approx(11e9 / 220e6)
+
+
+def test_risk_adjusted_revenue():
+    inputs = {
+        "revenue": 2e9,
+        "ev_sales": 8,
+        "discount_rate": 0.15,
+        "years": 5,
+        "success_rate": 0.4,
+        "remaining_cash": 500e6,
+        "net_debt": 0,
+        "diluted_shares": 150e6,
+    }
+    expected = (16e9 / 1.15**5 * 0.4 + 500e6) / 150e6
+    assert value_per_share("risk_adjusted_revenue", inputs) == pytest.approx(expected)
+
+
+def test_missing_input_named():
+    with pytest.raises(ValueError, match="diluted_shares"):
+        value_per_share("ev_sales", {"revenue": 1e9, "ev_sales": 2, "net_debt": 0})
+
+
+def test_non_positive_shares_rejected():
+    with pytest.raises(ValueError, match="diluted_shares"):
+        value_per_share("ev_sales", {**RKLB["base"], "diluted_shares": 0})
+
+
+def test_implied_ev_sales_at_72():
+    got = implied("ev_sales", RKLB["base"], 72.0)
+    assert got["revenue"] == pytest.approx(5.24e9)
+    assert got["ev_sales"] == pytest.approx(15.41, abs=0.005)
+
+
+def test_implied_risk_adjusted_solves_success_rate():
+    base = {
+        "revenue": 2e9,
+        "ev_sales": 8,
+        "discount_rate": 0.15,
+        "years": 5,
+        "success_rate": 0.4,
+        "remaining_cash": 500e6,
+        "net_debt": 0,
+        "diluted_shares": 150e6,
+    }
+    got = implied("risk_adjusted_revenue", base, 40.0)
+    assert set(got) == {"success_rate", "revenue"}
+    for name, needed in got.items():
+        assert value_per_share("risk_adjusted_revenue", {**base, name: needed}) == pytest.approx(40.0)
+
+
+def test_spec_fields():
+    spec = MODELS["ev_sales"]
+    assert spec.required == ("revenue", "ev_sales", "net_debt", "diluted_shares")
+    assert spec.default_sensitivity == ("revenue", "ev_sales")
+    assert spec.solve == ("revenue", "ev_sales")

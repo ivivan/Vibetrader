@@ -1,0 +1,87 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Vibetrader is a personal (single-user) toolkit for the owner's US stock trading. v1 is an end-of-day review:
+daily Yahoo prices + a hand-filled trade log → a local Streamlit app. Scope is expected to grow (strategy review,
+risk view, focus list, broker CSV import, FastAPI UI). Design and plan: `docs/superpowers/specs/`,
+`docs/superpowers/plans/`. Not yet a git repo (owner will init later).
+
+## Commands (Windows, Python 3.12, run from repo root)
+
+```bash
+python -m venv .venv && .venv/Scripts/python -m pip install -e ".[dev]"   # setup
+.venv/Scripts/python -m pytest -q                                          # all tests
+.venv/Scripts/python -m pytest tests/test_positions.py::test_cash -v       # single test
+.venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format .
+.venv/Scripts/python -m vibetrader.update                                  # fetch prices (network)
+.venv/Scripts/python -m streamlit run ui/streamlit_app.py                  # web app
+.venv/Scripts/python -m vibetrader.valuation RKLB [--price 80] [--write]  # recompute a valuation
+```
+
+`VIBETRADER_DATA_DIR` picks the data folder (default `data/`, git-ignored); `examples/` holds sample data.
+`VIBETRADER_RESEARCH_DIR` picks the research folder (default `research/`, tracked: valuation files and reports).
+Run Streamlit from the repo root so `.streamlit/config.toml` applies (localhost only, no telemetry).
+
+## Architecture
+
+Data flows: `importers/` (trades.csv → `Trade`) → `ledger/positions.py` (average-cost positions, cash, realized
+P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (pure functions over pandas frames)
+→ `services.py` → `ui/`.
+
+- **Layering rule:** `ui/` imports only `vibetrader.services`, `vibetrader.charts` and `vibetrader.models`;
+  nothing in `vibetrader/` imports Streamlit. `services.Service` is the seam for the planned FastAPI move —
+  keep logic out of pages. Charts are Plotly figures (`vibetrader/charts.py`) for the same reason.
+- **Split handling:** Yahoo's `close` is split-adjusted (not dividend-adjusted). Trades are stored as entered and
+  put on the same basis by `adjust_for_splits` inside `Service._trades()`; pages showing raw trades use
+  `_raw_trades()`. When `update.py` sees a split not yet in the store, it re-fetches that ticker's full history.
+- **Missing data is explicit:** a held ticker with no price makes account totals NaN with a `missing` column /
+  warning; never substitute 0.
+- **Day change excludes deposits/withdrawals** and is measured from the previous market close
+  (`snapshot.account_on`). Per-position `day_pnl` = value now − value at previous close − net cash put into
+  the ticker since then (`snapshot.day_pnl`), so positions sum to the account change, including same-day
+  trades and positions sold out that day.
+- **Update job** (`update._update_one`): first download or a newly seen split → full replace of that ticker's
+  prices with splits recorded in the same transaction (`PriceStore.replace_history`); otherwise re-fetch from
+  the last stored day (corrects bars saved mid-session) and backfill if an older trade moved the start earlier.
+  An empty incremental fetch (weekend/pre-market) is "up to date", not a failure.
+- **Technical indicators** (`analysis/technicals.py`): computed locally from stored OHLCV, no TA library.
+  Wilder RSI/ATR seeded with a simple average; MACD EMAs `adjust=False` with `min_periods=slow`; Bollinger uses
+  population std. Values are NaN (flags `None`) until enough history exists. Every ticker gets at least
+  `config.HISTORY_DAYS` (400) of history so recently bought stocks still have a 200-day average.
+- **Company events** (`market/events.py`): earnings from `yfinance.get_earnings_dates` (time of day kept:
+  before open / after close), SEC filings from EDGAR submissions API via stdlib `urllib`. SEC needs a contact
+  in the User-Agent, read from `data/settings.toml` (`[sec] contact`, git-ignored; never hard-code or log it).
+  Missing contact → filings skipped with a "SEC filings" setup row in the fetch log. Funds/non-filers are not
+  failures (`NotAFiler`). Event fetch results are logged as `"<T> earnings"` / `"<T> filings"`;
+  `Service.data_status()` tags rows with `kind` and only price rows can be stale. Benchmarks get no events.
+  Tests pass `events=(FakeEvents(...), FakeEvents(...) | None)` to `Service` so nothing hits the network.
+- **Don't cache `Service` (or anything holding `vibetrader` objects) with `st.cache_resource`:** Streamlit
+  reloads edited modules on the next rerun, but a cached instance keeps running the old code (this caused
+  stale-code errors twice). `ui.common.get_service()` builds a fresh one per run.
+- `ui/` is an installed package (`ui.common`) so pages work both under `st.navigation` and `AppTest`.
+- **Valuation** (`vibetrader/valuation/`, design `docs/superpowers/specs/2026-12-09-valuation-engine-design.md`):
+  `research/<TICKER>/valuation.yaml` (bear/base/bull inputs, bands, watch list, narrative) → `params.load_valuation`
+  → `engine.evaluate` against the latest stored close (none → the file's price, flagged) → `report.render_report`.
+  All arithmetic is Python; narrative comes only from the file. Models A `ev_ebitda`, B `ev_sales`,
+  C `risk_adjusted_revenue`; implied expectation solves inputs that enter linearly. The owner's reports are
+  `reports/<date>-valuation.md`; generated ones are `<date>-recompute.md` (never overwrite the owner's).
+  Tickers with a valuation file join the price/event update. The `scenario-valuation` skill
+  (`.claude/skills/`) is the method for parameter proposals: propose YAML diffs + `changelog.md` rows, the owner
+  approves, then recompute with the CLI. `Settings(dir)` has no research folder; `from_env()` does.
+- **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
+  short-term investments, debt, minority interest, quarterly and 12-month revenue) with form, filing and tag.
+  Fallback tags: the newest period wins, the preferred tag on a tie. Fetched only for valuation tickers, after
+  filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, or 30 days old). Facts are
+  shown beside the valuation and feed the engine's reality check (`evaluate(..., facts=)`: yearly revenue
+  growth needed, share-count change vs today; warning above 40%/yr). Facts never edit the YAML.
+- The owner is not a finance expert: no new settings or required inputs; plain-language labels on facts/checks.
+- Tests never hit the network: use `market.provider.FakeProvider`. UI tests use `streamlit.testing.v1.AppTest`.
+
+## Constraints
+
+- Free, end-of-day data only; no real-time/intraday or paid sources unless the owner asks.
+- Holdings/trades stay local; only ticker symbols go to Yahoo.
+- `importers/base.py` `BrokerImporter` is a placeholder for per-broker CSV importers (owner uses several brokers).

@@ -1,0 +1,470 @@
+"""The one API the UI calls. Returns DataFrames/dataclasses only, so a FastAPI layer can wrap it later."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Literal
+
+import pandas as pd
+
+from vibetrader.analysis import snapshot, technicals
+from vibetrader.analysis.indicators import indicators
+from vibetrader.config import BENCHMARKS, Settings, load_user_settings, sec_contact, sec_setup_problem
+from vibetrader.importers.manual_csv import ManualCsvImporter, load_watchlist
+from vibetrader.ledger.positions import adjust_for_splits, cash_as_of
+from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
+from vibetrader.market.facts import facts_by_item
+from vibetrader.market.provider import PriceProvider
+from vibetrader.models import Trade
+from vibetrader.store.sqlite import PriceStore
+from vibetrader.update import (
+    UpdateReport,
+    default_event_providers,
+    event_tickers,
+    run_events_update,
+    run_facts_update,
+    run_update,
+    tickers_to_update,
+)
+from vibetrader.valuation.engine import Check, ValuationResult, evaluate
+from vibetrader.valuation.params import ValuationFile, list_tickers, load_valuation, valuation_path
+from vibetrader.valuation.report import (
+    facts_table,
+    implied_lines,
+    reality_lines,
+    render_report,
+    scenario_table,
+    sensitivity_table,
+)
+
+SIGNAL_COLUMNS = ["rsi14", "above_sma50", "above_sma200", "macd_above_signal", "atr_pct", "volume_ratio"]
+EARNINGS_SOON_DAYS = 14
+NEXT_EARNINGS_COLUMNS = ["next_earnings", "earnings_timing", "days_to_earnings"]
+FILING_VIEW_COLUMNS = ["filed", "ticker", "form", "description", "url", "accession"]
+TRADE_COLUMNS = [
+    "date",
+    "action",
+    "ticker",
+    "shares",
+    "price",
+    "amount",
+    "fees",
+    "strategy",
+    "account",
+    "note",
+]
+
+
+@dataclass
+class DailyReview:
+    day: date
+    account: dict | None
+    trades: pd.DataFrame
+    positions: pd.DataFrame
+    benchmarks: dict[str, float]
+    warnings: list[str]
+    upcoming_earnings: pd.DataFrame  # held tickers reporting within EARNINGS_SOON_DAYS
+    new_filings: pd.DataFrame  # filed since the previous market close
+
+
+@dataclass
+class ValuationView:
+    file: ValuationFile
+    result: ValuationResult
+    table: pd.DataFrame  # formatted scenario table (strings), as in the report
+    changelog: str  # research/<TICKER>/changelog.md, "" when absent
+    implied: list[str]  # what the price requires of the base case, formatted
+    sensitivity: pd.DataFrame | None  # formatted base-case grid
+    facts: pd.DataFrame | None = None  # latest SEC facts, plain labels; None when not fetched
+    reality: list[str] = field(default_factory=list)  # scenarios vs today's revenue and share count
+    raw_facts: dict = field(default_factory=dict)  # item → Fact, for the report
+    facts_note: str | None = None  # why there are no facts, in plain words
+
+
+def _trades_frame(trades: list[Trade]) -> pd.DataFrame:
+    rows = [{k: v for k, v in asdict(t).items() if k in TRADE_COLUMNS} for t in trades]
+    df = pd.DataFrame(rows, columns=TRADE_COLUMNS)
+    df["action"] = df["action"].astype(str)
+    return df
+
+
+def _status_kind(name: str) -> str:
+    """Classify a fetch-log row. "SEC filings" must be checked before the " filings" suffix."""
+    if name == "SEC filings":
+        return "setup"
+    if name.endswith(" earnings"):
+        return "earnings"
+    if name.endswith(" facts"):
+        return "facts"
+    if name.endswith(" filings"):
+        return "filings"
+    return "prices"
+
+
+class Service:
+    def __init__(
+        self,
+        settings: Settings,
+        provider: PriceProvider | None = None,
+        today: Callable[[], date] = date.today,
+        events: tuple[EarningsProvider, FilingsProvider | None] | None = None,
+    ):
+        self.settings = settings
+        self.provider = provider
+        self.today = today
+        self.events = events  # None: Yahoo earnings + SEC filings when a contact is configured
+        self.store = PriceStore(settings.db_path)
+
+    # --- inputs -------------------------------------------------------------------------------------------
+    def _raw_trades(self) -> list[Trade]:
+        path = self.settings.trades_path
+        return ManualCsvImporter().read(path) if path.exists() else []
+
+    def _trades(self) -> list[Trade]:
+        return adjust_for_splits(self._raw_trades(), self.store.get_splits())
+
+    def _watchlist(self) -> list[str]:
+        return load_watchlist(self.settings.watchlist_path)
+
+    def _tracked(self) -> list[str]:
+        """Watchlist plus stocks with a valuation file: all get prices and events."""
+        return list(dict.fromkeys([*self._watchlist(), *self.valuation_tickers()]))
+
+    # --- dates --------------------------------------------------------------------------------------------
+    def trading_days(self) -> list[date]:
+        days = self.store.get_prices([BENCHMARKS[0]])["date"]
+        if days.empty:
+            days = self.store.get_prices()["date"]
+        return sorted(set(days))
+
+    def latest_day(self) -> date | None:
+        days = self.trading_days()
+        return days[-1] if days else None
+
+    def _as_of(self, as_of: date | None) -> date:
+        return as_of or self.latest_day() or self.today()
+
+    # --- views --------------------------------------------------------------------------------------------
+    def account_history(self, start: date | None = None, end: date | None = None) -> pd.DataFrame:
+        trades = self._trades()
+        if not trades:
+            return pd.DataFrame(columns=snapshot.HISTORY_COLUMNS)
+        start = start or min(t.date for t in trades)
+        return snapshot.account_history(trades, self.store.get_prices(), start, self._as_of(end))
+
+    def benchmark_prices(self, start: date | None = None, end: date | None = None) -> pd.DataFrame:
+        return self.store.get_prices(list(BENCHMARKS), start=start, end=end)
+
+    def daily_review(self, day: date) -> DailyReview:
+        trades = self._trades()
+        prices = self.store.get_prices()
+        account = snapshot.account_on(trades, prices, day) if trades else None
+
+        positions = snapshot.positions_table(trades, prices, day)
+        # positions fully sold since the previous close still contributed to the day's P&L
+        sold_out = {
+            tk: v
+            for tk, v in snapshot.day_pnl(trades, prices, day).items()
+            if tk not in set(positions["ticker"])
+        }
+        if sold_out:
+            extra = pd.DataFrame(
+                {"ticker": list(sold_out), "shares": 0.0, "day_pnl": list(sold_out.values())}
+            )
+            positions = pd.concat([positions.astype(object), extra], ignore_index=True)
+            positions["day_pnl"] = positions["day_pnl"].astype(float)
+        positions = positions.sort_values("day_pnl", ascending=False, na_position="last").reset_index(
+            drop=True
+        )
+        warnings = []
+        for p in positions.itertuples():
+            if p.shares == 0:
+                continue
+            if p.price_date is None:
+                warnings.append(f"No price for {p.ticker} on or before {day}")
+            elif p.stale:
+                warnings.append(f"{p.ticker} price is from {p.price_date}")
+
+        # trades since the previous market close (so weekend-dated trades show on the next market day)
+        _, prev = snapshot.market_days(prices, day)
+        raw = [t for t in self._raw_trades() if (prev is None or t.date > prev) and t.date <= day]
+        held = list(positions.loc[positions["shares"] != 0, "ticker"])
+        upcoming = self.upcoming_earnings(as_of=day, tickers=held)
+        new_filings = self.filings(
+            self._event_tickers(), since=prev + timedelta(days=1) if prev else day, until=day
+        )
+        return DailyReview(
+            day=day,
+            account=account,
+            trades=_trades_frame(raw),
+            positions=positions,
+            benchmarks=snapshot.benchmark_changes(prices, BENCHMARKS, day),
+            warnings=warnings,
+            upcoming_earnings=upcoming,
+            new_filings=new_filings,
+        )
+
+    def _closes(self, ticker: str, as_of: date) -> pd.Series:
+        df = self.store.get_prices([ticker], end=as_of)
+        return pd.Series(df["close"].to_numpy(), index=list(df["date"]))
+
+    def _signals(self, ticker: str, as_of: date) -> dict:
+        return technicals.latest_signals(
+            technicals.add_technicals(self.store.get_prices([ticker], end=as_of))
+        )
+
+    def holdings(self, as_of: date | None = None) -> pd.DataFrame:
+        as_of = self._as_of(as_of)
+        df = snapshot.positions_table(self._trades(), self.store.get_prices(), as_of)
+        ind = pd.DataFrame(
+            [{**indicators(self._closes(t, as_of)), **self._signals(t, as_of)} for t in df["ticker"]],
+            index=df.index,
+        )
+        if df.empty:
+            return df
+        out = pd.concat([df, ind], axis=1)
+        return out.merge(self.next_earnings(list(out["ticker"])), on="ticker", how="left")
+
+    def allocation(self, by: Literal["ticker", "strategy"]) -> pd.DataFrame:
+        as_of = self._as_of(None)
+        h = self.holdings(as_of)
+        if by == "strategy":
+            labels = [s.split(", ")[0] if s else "(none)" for s in h["strategies"]]
+        else:
+            labels = list(h["ticker"])
+        df = pd.DataFrame({"label": labels, "market_value": list(h["market_value"])})
+        df = df.groupby("label", as_index=False, sort=False)["market_value"].sum(min_count=1)
+        cash = pd.DataFrame({"label": ["Cash"], "market_value": [cash_as_of(self._trades(), as_of)]})
+        df = pd.concat([df, cash], ignore_index=True)
+        df["weight"] = df["market_value"] / df["market_value"].sum(skipna=False)
+        return df
+
+    def position_detail(self, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+        prices = technicals.add_technicals(self.store.get_prices([ticker]))
+        trades = _trades_frame([t for t in self._raw_trades() if t.ticker == ticker])
+        return prices, trades
+
+    def trades(
+        self,
+        start: date | None = None,
+        end: date | None = None,
+        ticker: str | None = None,
+        strategy: str | None = None,
+        account: str | None = None,
+    ) -> pd.DataFrame:
+        out = [
+            t
+            for t in self._raw_trades()
+            if (start is None or t.date >= start)
+            and (end is None or t.date <= end)
+            and (ticker is None or t.ticker == ticker)
+            and (strategy is None or t.strategy == strategy)
+            and (account is None or t.account == account)
+        ]
+        return _trades_frame(out)
+
+    def watchlist_table(self, as_of: date | None = None) -> pd.DataFrame:
+        as_of = self._as_of(as_of)
+        prices = self.store.get_prices()
+        rows = []
+        for tk in self._watchlist():
+            s = self._closes(tk, as_of)
+            close, pdate = snapshot.close_on_or_before(prices, tk, as_of)
+            prev = s.iloc[-2] if len(s) >= 2 else float("nan")
+            rows.append(
+                {
+                    "ticker": tk,
+                    "close": close,
+                    "price_date": pdate,
+                    "day_change_pct": close / prev - 1 if prev else float("nan"),
+                    **indicators(s),
+                    **self._signals(tk, as_of),
+                }
+            )
+        df = pd.DataFrame(
+            rows,
+            columns=[
+                "ticker",
+                "close",
+                "price_date",
+                "day_change_pct",
+                "sma50",
+                "sma200",
+                "high_52w",
+                "low_52w",
+                "pct_from_high",
+                "pct_from_low",
+                *SIGNAL_COLUMNS,
+            ],
+        )
+        return df.merge(self.next_earnings(list(df["ticker"])), on="ticker", how="left")
+
+    # --- events -------------------------------------------------------------------------------------------
+    def _event_tickers(self) -> list[str]:
+        return event_tickers(self._raw_trades(), self._tracked())
+
+    def _future_earnings(self, tickers: list[str], as_of: date) -> pd.DataFrame:
+        e = self.store.get_earnings(tickers)
+        e = e[[w.date() >= as_of for w in e["when"]]] if not e.empty else e
+        return e.sort_values("when") if not e.empty else e
+
+    def next_earnings(self, tickers: list[str], as_of: date | None = None) -> pd.DataFrame:
+        """Per ticker: next earnings date, before open / after close, and days until it (from today)."""
+        as_of = as_of or self.today()
+        nxt = self._future_earnings(tickers, as_of).groupby("ticker", as_index=False).first()
+        rows = {
+            r.ticker: (r.when.date(), earnings_timing(r.when), (r.when.date() - as_of).days)
+            for r in nxt.itertuples()
+        }
+        return pd.DataFrame(
+            [
+                {
+                    "ticker": t,
+                    **dict(zip(NEXT_EARNINGS_COLUMNS, rows.get(t, (None, None, None)), strict=True)),
+                }
+                for t in tickers
+            ],
+            columns=["ticker", *NEXT_EARNINGS_COLUMNS],
+        )
+
+    def upcoming_earnings(
+        self, days: int = EARNINGS_SOON_DAYS, as_of: date | None = None, tickers: list[str] | None = None
+    ) -> pd.DataFrame:
+        """Earnings within `days` of `as_of` (default today) for `tickers` (default: current holdings)."""
+        as_of = as_of or self.today()
+        if tickers is None:
+            tickers = list(self.holdings()["ticker"])
+        e = self._future_earnings(tickers, as_of)
+        rows = [
+            {
+                "ticker": r.ticker,
+                "date": r.when.date(),
+                "timing": earnings_timing(r.when),
+                "days": (r.when.date() - as_of).days,
+                "eps_estimate": r.eps_estimate,
+            }
+            for r in e.itertuples()
+            if (r.when.date() - as_of).days <= days
+        ]
+        return pd.DataFrame(rows, columns=["ticker", "date", "timing", "days", "eps_estimate"])
+
+    def earnings_history(self, ticker: str) -> pd.DataFrame:
+        e = self.store.get_earnings([ticker])
+        rows = [
+            {
+                "date": r.when.date(),
+                "timing": earnings_timing(r.when),
+                "eps_estimate": r.eps_estimate,
+                "eps_reported": r.eps_reported,
+                "surprise_pct": r.surprise_pct,
+            }
+            for r in e.itertuples()
+        ]
+        df = pd.DataFrame(rows, columns=["date", "timing", "eps_estimate", "eps_reported", "surprise_pct"])
+        return df.sort_values("date", ascending=False).reset_index(drop=True)
+
+    def filings(
+        self, tickers: list[str] | None = None, since: date | None = None, until: date | None = None
+    ) -> pd.DataFrame:
+        f = self.store.get_filings(tickers, since=since, until=until)
+        return f[FILING_VIEW_COLUMNS].reset_index(drop=True)
+
+    def sec_configured(self) -> bool:
+        return sec_contact(load_user_settings(self.settings.settings_path)) is not None
+
+    def sec_problem(self) -> str | None:
+        """Why SEC filings are off, in plain words (never includes the contact itself)."""
+        return sec_setup_problem(self.settings.settings_path)
+
+    # --- data ---------------------------------------------------------------------------------------------
+    def data_status(self) -> pd.DataFrame:
+        st = self.store.fetch_status()
+        latest = self.latest_day()
+        st["kind"] = [_status_kind(t) for t in st["ticker"]]
+        st["stale"] = [
+            k == "prices" and (d is None or (latest is not None and d < latest))
+            for k, d in zip(st["kind"], st["last_date"], strict=True)
+        ]
+        return st
+
+    def run_update(self) -> UpdateReport:
+        """Prices for everything (incl. benchmarks), then earnings and SEC filings for companies."""
+        if self.provider is None:
+            from vibetrader.market.yahoo import YahooProvider
+
+            self.provider = YahooProvider()
+        today = self.today()
+        starts = tickers_to_update(self._raw_trades(), self._tracked(), today)
+        report = run_update(self.provider, self.store, starts, today, datetime.now())
+        earnings, filings = self.events or default_event_providers(self.settings)
+        events = run_events_update(
+            earnings, filings, self.store, self._event_tickers(), today, datetime.now()
+        )
+        facts = run_facts_update(filings, self.store, self.valuation_tickers(), datetime.now())
+        return UpdateReport(report.results + events.results + facts.results)
+
+    # --- valuation ----------------------------------------------------------------------------------------
+    def valuation_tickers(self) -> list[str]:
+        return list_tickers(self.settings.research_dir)
+
+    def _research(self, ticker: str) -> Path:
+        if self.settings.research_dir is None:
+            raise FileNotFoundError(2, "no research folder configured", "research")
+        return Path(self.settings.research_dir) / ticker.upper()
+
+    def valuation(self, ticker: str, price: float | None = None) -> ValuationView:
+        """Recompute the valuation file against the latest stored close (or `price`, for what-ifs).
+
+        Raises ValuationError for an unusable file. No stored close → the file's own price, flagged.
+        """
+        folder = self._research(ticker)
+        vf = load_valuation(valuation_path(folder.parent, ticker))
+        tk = ticker.upper()  # prices are fetched by folder name
+        what_if = price is not None
+        if what_if:
+            price_date = self.today()
+        else:
+            close, price_date = snapshot.close_on_or_before(self.store.get_prices([tk]), tk, self.today())
+            price = None if price_date is None else close
+        facts = facts_by_item(self.store.get_facts(tk))
+        result = evaluate(vf, price, price_date, self.today(), what_if=what_if, facts=facts)
+        if vf.ticker != tk:
+            result.checks.insert(0, Check("error", f"file says ticker {vf.ticker} but its folder is {tk}"))
+        log = folder / "changelog.md"
+        changelog = log.read_text(encoding="utf-8") if log.exists() else ""
+        return ValuationView(
+            vf,
+            result,
+            scenario_table(vf, result),
+            changelog,
+            implied_lines(vf, result),
+            sensitivity_table(result),
+            facts_table(facts) if facts else None,
+            reality_lines(vf, result),
+            facts,
+            None if facts else self._facts_note(tk),
+        )
+
+    def _facts_note(self, ticker: str) -> str:
+        st = self.store.fetch_status()
+        row = st[st["ticker"] == f"{ticker} facts"]
+        if not row.empty:
+            return f"No SEC facts for {ticker}: {row['message'].iloc[0]}"
+        if not self.sec_configured():
+            return (
+                f"No SEC facts for {ticker} yet: they are fetched on Update prices once the SEC contact is set"
+                " (see Data status)."
+            )
+        return f"No SEC facts for {ticker} yet: press Update prices on Data status."
+
+    def write_report(self, ticker: str, price: float | None = None) -> Path:
+        view = self.valuation(ticker, price)
+        day = self.today() if view.result.price_from_file else (view.result.price_date or self.today())
+        name = f"{day}-whatif-{price:g}.md" if view.result.what_if else f"{day}-recompute.md"
+        path = self._research(ticker) / "reports" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render_report(view.file, view.result, view.raw_facts), encoding="utf-8")
+        return path

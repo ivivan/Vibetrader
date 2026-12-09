@@ -1,0 +1,177 @@
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import pytest
+import yaml
+
+from vibetrader.valuation.engine import evaluate
+from vibetrader.valuation.params import load_valuation
+from vibetrader.valuation.report import fmt_input, render_report, scenario_table
+
+FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
+DAY = date(2026, 9, 22)
+
+
+@pytest.fixture
+def vf():
+    return load_valuation(FIXTURE)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "text"),
+    [
+        ("revenue", 3.4e9, "$3.40B"),
+        ("net_debt", -1.2e9, "-$1.20B"),
+        ("remaining_cash", 250e6, "$250.0M"),
+        ("ev_sales", 10, "10.0×"),
+        ("diluted_shares", 700e6, "700M"),
+        ("diluted_shares", 1.25e9, "1.25B"),
+        ("success_rate", 0.35, "35.0%"),
+        ("discount_rate", 0.12, "12.0%"),
+        ("years", 2, "2"),
+    ],
+)
+def test_fmt_input(name, value, text):
+    assert fmt_input(name, value) == text
+
+
+def test_scenario_table(vf):
+    t = scenario_table(vf, evaluate(vf, 72.0, DAY, DAY))
+    assert list(t.columns) == [
+        "情景",
+        "目标年度收入",
+        "EV/Sales",
+        "净债务",
+        "稀释后股数",
+        "每股价值",
+        "相对现价",
+    ]
+    assert t.iloc[1].tolist() == ["基准", "$3.40B", "10.0×", "$2.00B", "700M", "$45.71", "-36.5%"]
+    assert t.iloc[2]["相对现价"] == "+44.8%"
+
+
+def test_report_numbers_and_frontmatter(vf):
+    md = render_report(vf, evaluate(vf, 72.0, DAY, DAY))
+    front = yaml.safe_load(md.split("---")[1])
+    assert front["ticker"] == "RKLB"
+    assert front["date"] == DAY
+    assert front["parameters_as_of"] == date(2026, 9, 23)
+    assert front["base_case_target"] == 45.71
+    assert front["bear_case_target"] == 13.6
+    assert front["bull_case_target"] == 104.24
+    assert front["rating"] == "hold"
+    assert "| 基准 | $3.40B | 10.0× | $2.00B | 700M | $45.71 | -36.5% |" in md
+    assert "需验证区间" in md
+    assert "$5.24B" in md and "15.4×" in md
+    assert "1. Neutron" in md
+    assert vf.narratives["base"] in md
+    assert vf.notes["conclusion"] in md
+    assert "不构成投资建议" in md
+
+
+def test_report_lists_checks_and_file_price(vf):
+    md = render_report(vf, evaluate(vf, None, None, date(2026, 12, 9)))
+    assert "参数文件价格" in md
+    assert "⚠" in md and "price in the file" in md
+
+
+def test_report_without_price(vf):
+    vf = replace(vf, price=None)
+    md = render_report(vf, evaluate(vf, None, None, DAY))
+    assert "无价格" in md
+    assert "$45.71" in md
+
+
+def test_report_probability_weighted(vf):
+    vf = replace(vf, probabilities={"bear": 0.25, "base": 0.5, "bull": 0.25})
+    md = render_report(vf, evaluate(vf, 72.0, DAY, DAY))
+    assert "概率加权" in md and "$52.32" in md
+
+
+def test_implied_lines_and_sensitivity_table(vf):
+    from vibetrader.valuation.report import implied_lines, sensitivity_table
+
+    r = evaluate(vf, 72.0, DAY, DAY)
+    assert implied_lines(vf, r) == ["目标年度收入 $5.24B（基准 $3.40B）", "EV/Sales 15.4×（基准 10.0×）"]
+    t = sensitivity_table(r)
+    assert t.columns[0] == "目标年度收入 ↓ · EV/Sales →" and t.columns[3] == "10.0×"
+    assert t.iloc[2].tolist()[0] == "$3.40B" and t.iloc[2, 3] == "$45.71"
+
+
+def _sample_facts():
+    import json
+
+    from vibetrader.market.facts import facts_by_item, parse_company_facts
+
+    doc = json.loads(
+        (Path(__file__).parent / "fixtures" / "companyfacts_sample.json").read_text(encoding="utf-8")
+    )
+    return facts_by_item(parse_company_facts("RKLB", doc))
+
+
+def test_facts_table_plain_labels_and_net_debt():
+    from vibetrader.valuation.report import facts_table
+
+    t = facts_table(_sample_facts()).set_index("项目")
+    assert t.loc["现金", "数值"] == "$2.13B"
+    assert t.loc["近12个月收入", "数值"] == "$769.0M"
+    assert t.loc["净债务", "数值"] == "-$1.85B"
+    assert t.loc["已发行股数（总股本）", "数值"] == "598M"
+    assert t.loc["现金", "来源"] == "10-Q 2026-08-08"
+    assert t.loc["现金", "链接"] == "https://www.sec.gov/Archives/edgar/data/1819994/000126000020/"
+    assert all(t["说明"].str.len() > 0)
+
+
+def test_net_debt_needs_same_period():
+    from dataclasses import replace as dc_replace
+
+    from vibetrader.valuation.report import facts_table
+
+    facts = _sample_facts()
+    facts["cash"] = dc_replace(facts["cash"], period_end=date(2025, 12, 31))  # no cash at the newest date
+    row = facts_table(facts).set_index("项目").loc["净债务"]
+    assert row["数值"] == "—" and "日期不同" in row["说明"]
+
+
+def test_net_debt_treats_items_missing_from_latest_filing_as_zero():
+    from dataclasses import replace as dc_replace
+
+    from vibetrader.valuation.report import facts_table
+
+    facts = _sample_facts()
+    facts["short_term_investments"] = dc_replace(
+        facts["short_term_investments"], period_end=date(2021, 12, 31)
+    )
+    t = facts_table(facts).set_index("项目")
+    assert t.loc["净债务", "数值"] == "-$1.68B"  # 0.45 - 2.13, the 2021 investments are not counted
+    assert "未再报告" in t.loc["短期投资", "说明"]
+
+
+def test_net_debt_without_any_debt():
+    from vibetrader.valuation.report import facts_table
+
+    facts = _sample_facts()
+    del facts["debt"]
+    row = facts_table(facts).set_index("项目").loc["净债务"]
+    assert row["数值"] == "-$2.30B" and "未报告债务" in row["说明"]
+
+
+def test_plain_labels_for_shares_and_falling_revenue(vf):
+    from dataclasses import replace as dc_replace
+
+    from vibetrader.valuation.report import facts_table, reality_lines
+
+    facts = _sample_facts()
+    t = facts_table(facts).set_index("项目")
+    assert "亏损公司" in t.loc["稀释后股数（季度加权）", "说明"]
+    facts["revenue_ttm"] = dc_replace(facts["revenue_ttm"], value=3.0e9)
+    lines = reality_lines(vf, evaluate(vf, 72.0, DAY, DAY, facts=facts))
+    assert any("降至" in line and "熊市" in line for line in lines)
+
+
+def test_report_has_facts_and_reality(vf):
+    facts = _sample_facts()
+    md = render_report(vf, evaluate(vf, 72.0, DAY, DAY, facts=facts), facts)
+    assert "最新财报数据（SEC）" in md and "$2.13B" in md
+    assert "现实检验" in md and "每年" in md and "比现在" in md

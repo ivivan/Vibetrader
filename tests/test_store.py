@@ -1,0 +1,163 @@
+from datetime import date, datetime
+
+import pandas as pd
+import pytest
+
+from vibetrader.models import Split
+from vibetrader.store.sqlite import PriceStore
+
+
+def bars(*rows):
+    """rows: (iso_date, close)"""
+    return pd.DataFrame(
+        [
+            {"date": date.fromisoformat(d), "open": c, "high": c, "low": c, "close": c, "volume": 100.0}
+            for d, c in rows
+        ]
+    )
+
+
+@pytest.fixture
+def store(tmp_path):
+    return PriceStore(tmp_path / "m.db")
+
+
+def test_upsert_and_get_roundtrip(store):
+    assert store.upsert_prices("AAPL", bars(("2026-01-02", 100), ("2026-01-05", 101))) == 2
+    df = store.get_prices(["AAPL"])
+    assert list(df.columns) == ["ticker", "date", "open", "high", "low", "close", "volume"]
+    assert df["date"].tolist() == [date(2026, 1, 2), date(2026, 1, 5)]
+    assert df["close"].tolist() == [100, 101]
+
+
+def test_upsert_overwrites_same_date(store):
+    store.upsert_prices("AAPL", bars(("2026-01-02", 100)))
+    store.upsert_prices("AAPL", bars(("2026-01-02", 105)))
+    assert store.get_prices(["AAPL"])["close"].tolist() == [105]
+
+
+def test_replace_prices_removes_old_rows(store):
+    store.upsert_prices("AAPL", bars(("2026-01-02", 100), ("2026-01-05", 101)))
+    store.replace_prices("AAPL", bars(("2026-01-05", 50)))
+    assert store.get_prices(["AAPL"])["close"].tolist() == [50]
+
+
+def test_get_prices_filters_tickers_and_dates(store):
+    store.upsert_prices("AAPL", bars(("2026-01-02", 1), ("2026-01-05", 2), ("2026-01-06", 3)))
+    store.upsert_prices("MSFT", bars(("2026-01-05", 9)))
+    df = store.get_prices(["AAPL"], start=date(2026, 1, 3), end=date(2026, 1, 5))
+    assert df["close"].tolist() == [2]
+    assert set(store.get_prices()["ticker"]) == {"AAPL", "MSFT"}
+
+
+def test_get_prices_empty_has_columns(store):
+    assert list(store.get_prices().columns) == ["ticker", "date", "open", "high", "low", "close", "volume"]
+
+
+def test_last_date_none_when_empty(store):
+    assert store.last_date("AAPL") is None
+    store.upsert_prices("AAPL", bars(("2026-01-02", 1), ("2026-01-05", 2)))
+    assert store.last_date("AAPL") == date(2026, 1, 5)
+
+
+def test_splits_roundtrip_and_dedupe(store):
+    s = Split("NVDA", date(2024, 6, 10), 10.0)
+    store.upsert_splits([s])
+    store.upsert_splits([s])
+    assert store.get_splits() == [s]
+    assert store.get_splits("AAPL") == []
+
+
+def test_fetch_status_latest_entry(store):
+    store.upsert_prices("AAPL", bars(("2026-01-05", 2)))
+    store.log_fetch("AAPL", False, "boom", datetime(2026, 1, 5, 17))
+    store.log_fetch("AAPL", True, "ok", datetime(2026, 1, 6, 17))
+    store.log_fetch("BADX", False, "no data", datetime(2026, 1, 6, 17))
+    st = store.fetch_status().set_index("ticker")
+    assert st.loc["AAPL", "message"] == "ok" and bool(st.loc["AAPL", "ok"]) is True
+    assert st.loc["AAPL", "last_date"] == date(2026, 1, 5)
+    assert bool(st.loc["BADX", "ok"]) is False and pd.isna(st.loc["BADX", "last_date"])
+
+
+def _ev(ticker, y, m, d, est=1.0, rep=None):
+    from zoneinfo import ZoneInfo
+
+    from vibetrader.models import EarningsEvent
+
+    return EarningsEvent(ticker, datetime(y, m, d, 16, tzinfo=ZoneInfo("America/New_York")), est, rep, None)
+
+
+def _filing(ticker, acc, filed, form="8-K"):
+    from vibetrader.models import Filing
+
+    return Filing(
+        ticker, 1, acc, form, date.fromisoformat(filed), None, "", f"{form} desc", f"https://x/{acc}"
+    )
+
+
+def test_replace_earnings_drops_moved_dates(store):
+    store.replace_earnings("AAPL", [_ev("AAPL", 2027, 1, 28), _ev("AAPL", 2026, 11, 2, rep=2.1)])
+    store.replace_earnings(
+        "AAPL", [_ev("AAPL", 2027, 1, 29), _ev("AAPL", 2026, 11, 2, rep=2.1)]
+    )  # date moved
+    store.replace_earnings("MSFT", [_ev("MSFT", 2027, 1, 20)])
+    e = store.get_earnings(["AAPL"])
+    assert [w.date() for w in e["when"]] == [date(2026, 11, 2), date(2027, 1, 29)]
+    assert e["when"].iloc[0].tzinfo is not None and e["eps_reported"].iloc[0] == 2.1
+    assert set(store.get_earnings()["ticker"]) == {"AAPL", "MSFT"}
+
+
+def test_filings_upsert_and_filter(store):
+    store.upsert_filings([_filing("AAPL", "a1", "2026-11-02"), _filing("AAPL", "a2", "2026-11-05")])
+    store.upsert_filings(
+        [_filing("AAPL", "a2", "2026-11-05", form="8-K/A"), _filing("MSFT", "m1", "2026-11-04")]
+    )
+    f = store.get_filings()
+    assert f["accession"].tolist() == ["a2", "m1", "a1"]  # newest first
+    assert f.set_index("accession").loc["a2", "form"] == "8-K/A"
+    assert store.get_filings(["AAPL"], since=date(2026, 11, 3))["accession"].tolist() == ["a2"]
+    assert store.get_filings(until=date(2026, 11, 4))["accession"].tolist() == ["m1", "a1"]
+    assert list(store.get_filings(["NONE"]).columns)[:3] == ["ticker", "cik", "accession"]
+
+
+def test_share_classes_keep_their_own_filings(store):
+    # GOOGL and GOOG share one CIK, so SEC returns the same accession numbers for both
+    store.upsert_filings([_filing("GOOGL", "g1", "2026-11-02"), _filing("GOOG", "g1", "2026-11-02")])
+    assert store.get_filings(["GOOGL"])["accession"].tolist() == ["g1"]
+    assert store.get_filings(["GOOG"])["accession"].tolist() == ["g1"]
+
+
+def test_old_filings_schema_is_upgraded(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "old.db"
+    with sqlite3.connect(db) as c:  # schema from before the fix: accession alone was the key
+        c.execute(
+            "CREATE TABLE filings(ticker TEXT, cik INTEGER, accession TEXT PRIMARY KEY, form TEXT, filed TEXT, "
+            "report_date TEXT, items TEXT, description TEXT, url TEXT)"
+        )
+    store = PriceStore(db)
+    store.upsert_filings([_filing("GOOGL", "g1", "2026-11-02"), _filing("GOOG", "g1", "2026-11-02")])
+    assert len(store.get_filings()) == 2
+
+
+def _fact(item, value, end="2026-06-30"):
+    from vibetrader.models import Fact
+
+    return Fact("RKLB", 1, item, value, date.fromisoformat(end), "10-Q", "a1", date(2026, 8, 8), "Tag")
+
+
+def test_facts_replace_and_get(store):
+    store.replace_facts("RKLB", [_fact("cash", 1.0), _fact("debt", 2.0)])
+    store.replace_facts("RKLB", [_fact("cash", 3.0)])  # a refetch replaces the old set
+    got = store.get_facts("RKLB")
+    assert [(f.item, f.value) for f in got] == [("cash", 3.0)]
+    assert got[0].period_end == date(2026, 6, 30) and got[0].period_start is None
+    assert store.get_facts("NONE") == []
+
+
+def test_last_ok_fetch(store):
+    assert store.last_ok_fetch("RKLB facts") is None
+    store.log_fetch("RKLB facts", True, "ok", datetime(2026, 8, 1, 9))
+    store.log_fetch("RKLB facts", False, "boom", datetime(2026, 8, 2, 9))
+    assert store.last_ok_fetch("RKLB facts") == datetime(2026, 8, 1, 9)

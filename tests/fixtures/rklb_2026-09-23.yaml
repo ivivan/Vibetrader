@@ -1,0 +1,53 @@
+# Transcribed from research/RKLB/reports/2026-09-23-valuation.md (test fixture: do not edit to "update" it)
+ticker: RKLB
+as_of: 2026-09-23
+model: ev_sales
+target_year: 2028
+price: {value: 72.00, kind: fact, source: "9/22 close $71.98", date: 2026-09-22}
+
+scenarios:
+  bear:
+    revenue: {value: 2.2B, kind: assumption, source: "2028 combined revenue"}
+    ev_sales: 6
+    net_debt: 3.0B
+    diluted_shares: 750M
+  base:
+    revenue: {value: 3.4B, kind: assumption}
+    ev_sales: 10
+    net_debt: 2.0B
+    diluted_shares: 700M
+  bull:
+    revenue: {value: 5.0B, kind: assumption}
+    ev_sales: 14
+    net_debt: 1.2B
+    diluted_shares: 660M
+
+bands:
+  - {high: 40, label: 明显悲观}
+  - {low: 45, high: 60, label: 基准区间}
+  - {low: 65, high: 85, label: 需验证区间}
+  - {low: 100, high: 120, label: 牛市定价}
+  - {low: 150, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+watch:
+  - Neutron 一级贮箱/静点火、上台时间，以及是否明确滑出 2026
+  - Iridium FCC/股东审批、融资结构、现金对价规模
+  - Q3 收入是否落在 $2.50–2.65 亿、毛利率是否守住指引
+  - 积压中 12 个月可确认部分是否继续增长
+  - Electron 年发射次数与国防/星座新签订单
+
+invalidation:
+  - Neutron 明确延至 2028 以后
+  - Iridium 融资条件恶化或审批失败
+
+notes:
+  conclusion: 基本面没有崩，崩的是"Neutron 年底首飞 + Iridium 顺利整合"的同步定价。
+  thesis: 收入 ≈ 已交付业务 + 订单积压转化 + 新项目商业化 + 并购并表
+  rating: hold
+
+narratives:
+  bear: Neutron 再延至 2028 以后；Iridium 融资条件恶化或审批拖延；航天系统增速回落。
+  base: Neutron 2027 年完成首飞并开始低频次商业发射；Iridium 2027 年中交割，但协同慢于宣传。
+  bull: Neutron 2026 末/2027 初成功、很快进入可复用节奏；Iridium 频谱+国防/企业服务打开第二曲线。

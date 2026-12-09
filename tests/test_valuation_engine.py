@@ -1,0 +1,195 @@
+import math
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from vibetrader.valuation.engine import evaluate
+from vibetrader.valuation.params import Band, Param, load_valuation
+
+FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
+TODAY = date(2026, 9, 23)
+
+
+@pytest.fixture
+def vf():
+    return load_valuation(FIXTURE)
+
+
+def _levels(result, level):
+    return [c.message for c in result.checks if c.level == level]
+
+
+def test_rklb_at_72(vf):
+    r = evaluate(vf, 72.0, date(2026, 9, 22), TODAY)
+    values = dict(zip(r.scenarios["scenario"], r.scenarios["value"], strict=True))
+    assert values == pytest.approx({"bear": 13.6, "base": 45.714, "bull": 104.242}, abs=0.001)
+    upside = dict(zip(r.scenarios["scenario"], r.scenarios["upside"], strict=True))
+    assert upside["base"] == pytest.approx(45.714 / 72 - 1, abs=1e-4)
+    assert r.price == 72.0 and r.price_date == date(2026, 9, 22) and r.price_from_file is False
+    assert r.band == "需验证区间"
+    assert r.closest == "base"
+    assert r.implied["revenue"] == pytest.approx(5.24e9)
+    assert r.implied["ev_sales"] == pytest.approx(15.41, abs=0.005)
+    assert r.weighted is None
+    assert _levels(r, "error") == []
+
+
+def test_price_in_band_gap(vf):
+    r = evaluate(vf, 92.0, TODAY, TODAY)
+    assert r.band == "介于「需验证区间」与「牛市定价」之间"
+
+
+def test_band_edges_and_open_ends(vf):
+    assert evaluate(vf, 30.0, TODAY, TODAY).band == "明显悲观"
+    assert evaluate(vf, 45.0, TODAY, TODAY).band == "基准区间"
+    assert evaluate(vf, 200.0, TODAY, TODAY).band == "全面成功"
+
+
+def test_default_bands_from_scenarios(vf):
+    vf = replace(vf, bands=[])
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert r.band == "需验证区间"
+    assert r.bands[0] == Band(None, pytest.approx(13.6), "悲观定价")
+    assert r.bands[-1].label == "充分乐观定价"
+    assert evaluate(vf, 10.0, TODAY, TODAY).band == "悲观定价"
+    assert evaluate(vf, 30.0, TODAY, TODAY).band == "合理区间"
+    assert evaluate(vf, 150.0, TODAY, TODAY).band == "充分乐观定价"
+
+
+def test_closest_scenario(vf):
+    assert evaluate(vf, 80.0, TODAY, TODAY).closest == "bull"
+    assert evaluate(vf, 20.0, TODAY, TODAY).closest == "bear"
+
+
+def test_probability_weighted(vf):
+    vf = replace(vf, probabilities={"bear": 0.25, "base": 0.5, "bull": 0.25})
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert r.weighted == pytest.approx(0.25 * 13.6 + 0.5 * 45.7143 + 0.25 * 104.2424, abs=1e-3)
+    assert list(r.scenarios["probability"]) == [0.25, 0.5, 0.25]
+
+
+def test_probabilities_not_summing_is_error(vf):
+    vf = replace(vf, probabilities={"bear": 0.3, "base": 0.5, "bull": 0.3})
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert r.weighted is None
+    assert any("110%" in m for m in _levels(r, "error"))
+
+
+def test_sensitivity_grid(vf):
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert r.sensitivity_vars == ("revenue", "ev_sales")
+    grid = r.sensitivity
+    assert grid.shape == (5, 5)
+    assert grid.loc[3.4e9, 10.0] == pytest.approx(45.714, abs=1e-3)
+    assert grid.loc[3.4e9 * 1.4, 10.0 * 1.4] == pytest.approx((4.76e9 * 14 - 2e9) / 700e6)
+
+
+def test_stale_parameters_warned(vf):
+    r = evaluate(vf, 72.0, date(2026, 12, 8), date(2026, 12, 9))
+    assert any("76 days" in m for m in _levels(r, "warning"))
+    assert not any("days" in m for m in _levels(evaluate(vf, 72.0, date(2026, 9, 29), TODAY), "warning"))
+
+
+def test_falls_back_to_file_price(vf):
+    r = evaluate(vf, None, None, TODAY)
+    assert r.price == 72.0 and r.price_date == date(2026, 9, 22) and r.price_from_file is True
+    assert any("file" in m for m in _levels(r, "warning"))
+
+
+def test_no_price_at_all(vf):
+    vf = replace(vf, price=None)
+    r = evaluate(vf, None, None, TODAY)
+    assert r.price is None and r.band is None and r.implied == {}
+    assert math.isnan(r.scenarios["upside"].iloc[0])
+    assert r.scenarios["value"].iloc[1] == pytest.approx(45.714, abs=1e-3)
+    assert _levels(r, "error")
+
+
+def test_missing_input_is_error_not_crash(vf):
+    vf.scenarios["bull"].pop("diluted_shares")
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert math.isnan(r.scenarios["value"].iloc[2])
+    assert any("bull" in m and "diluted_shares" in m for m in _levels(r, "error"))
+
+
+def test_bad_inputs_are_errors(vf):
+    vf.scenarios["bear"]["ev_sales"] = Param(0.0)
+    vf.scenarios["base"]["diluted_shares"] = Param(-5.0)
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    errors = " | ".join(_levels(r, "error"))
+    assert "bear" in errors and "ev_sales" in errors
+    assert "base" in errors and "diluted_shares" in errors
+
+
+def test_scenario_order_warning(vf):
+    vf.scenarios["bear"]["ev_sales"] = Param(20.0)
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert any("bear ≤ base ≤ bull" in m for m in _levels(r, "warning"))
+
+
+def test_unknown_input_warned(vf):
+    vf.scenarios["base"]["revenu"] = Param(1.0)
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert any("revenu" in m for m in _levels(r, "warning"))
+
+
+def test_net_cash_noted(vf):
+    vf.scenarios["bull"]["net_debt"] = Param(-1e9)
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert any("net cash" in m for m in _levels(r, "info"))
+
+
+@pytest.mark.parametrize("bad", [float("nan"), 0.0, -5.0, float("inf")])
+def test_unusable_price_is_error(vf, bad):
+    r = evaluate(vf, bad, TODAY, TODAY)
+    assert r.price is None and r.band is None and r.implied == {}
+    assert any("price" in m for m in _levels(r, "error"))
+
+
+def test_discount_rate_at_or_below_minus_100_is_error(vf):
+    vf.scenarios["base"]["discount_rate"] = Param(-1.0)
+    vf.scenarios["base"]["years"] = Param(2.0)
+    r = evaluate(vf, 72.0, TODAY, TODAY)
+    assert math.isnan(r.value("base"))
+    assert any("discount_rate" in m for m in _levels(r, "error"))
+
+
+def _sample_facts():
+    import json
+
+    from vibetrader.market.facts import facts_by_item, parse_company_facts
+
+    doc = json.loads(
+        (Path(__file__).parent / "fixtures" / "companyfacts_sample.json").read_text(encoding="utf-8")
+    )
+    return facts_by_item(parse_company_facts("RKLB", doc))
+
+
+def test_reality_check_growth_and_shares(vf):
+    r = evaluate(vf, 72.0, TODAY, TODAY, facts=_sample_facts())
+    years = (date(2028, 12, 31) - date(2026, 6, 30)).days / 365.25
+    assert r.growth["base"] == pytest.approx((3.4e9 / 769e6) ** (1 / years) - 1)
+    assert r.share_change["bear"] == pytest.approx(750 / 598 - 1)
+    assert r.revenue_now.value == 769e6 and r.shares_now.value == 598e6
+    warnings = [m for m in _levels(r, "warning") if "a year" in m]
+    assert len(warnings) == 1 and "base" in warnings[0] and "40%" in warnings[0]
+
+
+def test_reality_check_omitted(vf):
+    assert evaluate(vf, 72.0, TODAY, TODAY).growth == {}
+    no_year = replace(vf, target_year=None)
+    r = evaluate(no_year, 72.0, TODAY, TODAY, facts=_sample_facts())
+    assert r.growth == {} and r.share_change  # share change needs no target year
+    assert not any("a year" in m for m in _levels(r, "warning"))
+
+
+def test_no_growth_when_target_year_is_within_a_year(vf):
+    from dataclasses import replace as dc_replace
+
+    facts = _sample_facts()
+    facts["revenue_ttm"] = dc_replace(facts["revenue_ttm"], period_end=date(2028, 3, 31))
+    r = evaluate(vf, 72.0, TODAY, TODAY, facts=facts)
+    assert r.growth == {}
+    assert not any("a year" in m for m in _levels(r, "warning"))
