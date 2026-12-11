@@ -181,7 +181,7 @@ def _balance_date(facts: dict[str, Fact]):
     return max(dates) if dates else None
 
 
-def _net_debt(facts: dict[str, Fact]) -> tuple[float | None, str]:
+def net_debt_from_facts(facts: dict[str, Fact]) -> tuple[float | None, str]:
     """Debt − cash − short-term investments at the latest balance-sheet date. An item the latest filing no longer
     reports (paid-off debt, sold investments) counts as 0 instead of blocking the sum with an old value."""
     latest = _balance_date(facts)
@@ -207,7 +207,7 @@ def facts_table(facts: dict[str, Fact]) -> pd.DataFrame:
     rows = []
     for item, (label, meaning) in FACT_LABELS.items():
         if item == "net_debt":
-            value, why = _net_debt(facts)
+            value, why = net_debt_from_facts(facts)
             if "cash" in facts:
                 ref = facts["cash"]
                 rows.append(
