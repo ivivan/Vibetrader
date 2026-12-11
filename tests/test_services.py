@@ -30,7 +30,16 @@ def daily(base: float, step: float = 0.0) -> pd.DataFrame:
     )
 
 
-BARS = {"AAPL": daily(100, 1), "MSFT": daily(200), "SPY": daily(400, 4), "QQQ": daily(300), "AMZN": daily(50)}
+BARS = {
+    "AAPL": daily(100, 1),
+    "MSFT": daily(200),
+    "SPY": daily(400, 4),
+    "QQQ": daily(300),
+    "AMZN": daily(50),
+    "^TNX": daily(4.5),
+    "^IRX": daily(4.0),
+    "^VIX": daily(15),
+}
 
 
 ET = ZoneInfo("America/New_York")
@@ -135,6 +144,14 @@ def test_watchlist_and_status(tmp_path):
     st = svc.data_status().set_index("ticker")
     assert {"AAPL", "MSFT", "SPY", "QQQ", "AMZN"} <= set(st.index)
     assert not st["stale"].any()
+
+
+def test_market_series_get_prices_but_no_events(tmp_path):
+    svc = make(tmp_path)
+    st = svc.data_status().set_index("ticker")
+    assert st.loc["^TNX", "ok"]
+    assert "^TNX earnings" not in st.index
+    assert "^TNX" not in set(svc.watchlist_table()["ticker"])
 
 
 def test_account_history_defaults(tmp_path):

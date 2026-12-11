@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BENCHMARKS = ("SPY", "QQQ")
+# Market context for valuation updates: fetched like the benchmarks, never shown as holdings or watchlist rows.
+MARKET_SERIES = {"^TNX": "10年期美债收益率", "^IRX": "3个月美债收益率", "^VIX": "VIX 波动率指数"}
+YIELD_SERIES = ("^TNX", "^IRX")  # quoted in percent: changes are shown in percentage points
 HISTORY_DAYS = 400  # minimum history per ticker: 200-day average + 52-week range
 
 

@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from vibetrader.config import (
     BENCHMARKS,
     HISTORY_DAYS,
+    MARKET_SERIES,
     Settings,
     load_user_settings,
     sec_contact,
@@ -54,7 +55,7 @@ def tickers_to_update(trades: list[Trade], watchlist: list[str], today: date) ->
     for t in watchlist:
         starts.setdefault(t, default)
     earliest = min([*starts.values(), default])
-    for b in BENCHMARKS:
+    for b in (*BENCHMARKS, *MARKET_SERIES):
         starts[b] = earliest
     return starts
 

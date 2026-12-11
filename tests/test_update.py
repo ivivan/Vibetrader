@@ -146,7 +146,7 @@ def test_tickers_to_update_starts():
 
 def test_tickers_to_update_no_trades():
     floor = TODAY - timedelta(days=HISTORY_DAYS)
-    assert tickers_to_update([], [], TODAY) == {"SPY": floor, "QQQ": floor}
+    assert tickers_to_update([], [], TODAY) == dict.fromkeys(["SPY", "QQQ", "^TNX", "^IRX", "^VIX"], floor)
 
 
 def test_history_days_covers_200_day_average():
@@ -269,3 +269,10 @@ def test_facts_update_without_sec(store):
     from vibetrader.update import run_facts_update
 
     assert run_facts_update(None, store, ["RKLB"], NOW).results == []
+
+
+def test_market_series_tracked_like_benchmarks():
+    starts = tickers_to_update([], ["RKLB"], TODAY)
+    default = TODAY - timedelta(days=HISTORY_DAYS)
+    for s in ("^TNX", "^IRX", "^VIX"):
+        assert starts[s] == starts["SPY"] == default
