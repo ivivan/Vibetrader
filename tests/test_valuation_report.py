@@ -93,7 +93,10 @@ def test_implied_lines_and_sensitivity_table(vf):
     from vibetrader.valuation.report import implied_lines, sensitivity_table
 
     r = evaluate(vf, 72.0, DAY, DAY)
-    assert implied_lines(vf, r) == ["目标年度收入 $5.24B（基准 $3.40B）", "EV/Sales 15.4×（基准 10.0×）"]
+    assert implied_lines(vf, r) == [
+        "目标年度收入需 $5.24B：熊市 $2.20B · 基准 $3.40B · 牛市 $5.00B → 高于牛市",
+        "EV/Sales 需 15.4×：熊市 6.0× · 基准 10.0× · 牛市 14.0× → 高于牛市",
+    ]
     t = sensitivity_table(r)
     assert t.columns[0] == "目标年度收入 ↓ · EV/Sales →" and t.columns[3] == "10.0×"
     assert t.iloc[2].tolist()[0] == "$3.40B" and t.iloc[2, 3] == "$45.71"
@@ -175,3 +178,41 @@ def test_report_has_facts_and_reality(vf):
     md = render_report(vf, evaluate(vf, 72.0, DAY, DAY, facts=facts), facts)
     assert "最新财报数据（SEC）" in md and "$2.13B" in md
     assert "现实检验" in md and "每年" in md and "比现在" in md
+
+
+def test_implied_lines_between_scenarios(vf):
+    from vibetrader.valuation.report import implied_lines
+
+    lines = implied_lines(vf, evaluate(vf, 50.0, DAY, DAY))
+    assert lines[0].endswith("→ 介于基准与牛市之间，更接近基准")
+    low = implied_lines(vf, evaluate(vf, 5.0, DAY, DAY))
+    assert low[0].endswith("→ 低于熊市")
+
+
+def test_band_table_marks_price_and_ranges(vf):
+    from vibetrader.valuation.report import band_table
+
+    t = band_table(evaluate(vf, 72.0, DAY, DAY))
+    assert t["价格带"].tolist() == ["明显悲观", "基准区间", "需验证区间", "牛市定价", "全面成功"]
+    assert t["范围"].tolist() == ["$40 以下", "$45–$60", "$65–$85", "$100–$120", "$150 以上"]
+    assert t["现价"].tolist() == ["", "", "← 现价 $72.00", "", ""]
+
+
+def test_band_table_price_in_gap(vf):
+    from vibetrader.valuation.report import band_table
+
+    t = band_table(evaluate(vf, 42.0, DAY, DAY))
+    assert all(v == "" for v in t["现价"])  # the band metric says "between"; no row is marked
+
+
+def test_changelog_table_newest_first():
+    from vibetrader.valuation.report import changelog_table
+
+    text = (
+        "# RKLB 估值变更日志\n\n| 日期 | 新信息 | 置信度 |\n|---|---|---|\n"
+        "| 2026-09-23 | 转录 | 中 |\n| 2026-12-11 | Neutron 推迟 | 中 |\n"
+    )
+    t = changelog_table(text)
+    assert t.columns.tolist() == ["日期", "新信息", "置信度"]
+    assert t["日期"].tolist() == ["2026-12-11", "2026-09-23"]
+    assert changelog_table("") is None and changelog_table("no table here") is None

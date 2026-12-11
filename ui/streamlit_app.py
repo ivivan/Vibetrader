@@ -6,12 +6,12 @@ st.set_page_config(page_title="Vibetrader", layout="wide")
 
 nav = st.navigation(
     [
-        st.Page("pages/daily.py", title="Daily review", default=True),
-        st.Page("pages/holdings.py", title="Holdings"),
-        st.Page("pages/position.py", title="Position"),
-        st.Page("pages/trades.py", title="Trades"),
-        st.Page("pages/valuation.py", title="Valuation"),
-        st.Page("pages/status.py", title="Data status"),
+        st.Page("views/daily.py", title="Daily review", default=True),
+        st.Page("views/holdings.py", title="Holdings"),
+        st.Page("views/position.py", title="Position"),
+        st.Page("views/trades.py", title="Trades"),
+        st.Page("views/valuation.py", title="Valuation"),
+        st.Page("views/status.py", title="Data status"),
     ]
 )
 nav.run()

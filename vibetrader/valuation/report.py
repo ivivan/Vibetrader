@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import pandas as pd
@@ -108,13 +109,79 @@ def sensitivity_table(result: ValuationResult) -> pd.DataFrame | None:
     )
 
 
+def _position(value: float, points: dict[str, float]) -> str:
+    """Where `value` sits among the scenarios' values of one input, in words."""
+    ordered = sorted(points.items(), key=lambda kv: kv[1])
+    label = lambda s: SCENARIO_LABELS.get(s, s)
+    for s, v in ordered:
+        if math.isclose(value, v, rel_tol=0.005):
+            return f"约等于{label(s)}"
+    if value < ordered[0][1]:
+        return f"低于{label(ordered[0][0])}"
+    if value > ordered[-1][1]:
+        return f"高于{label(ordered[-1][0])}"
+    for (s0, v0), (s1, v1) in itertools.pairwise(ordered):
+        if v0 < value < v1:
+            closer = s0 if value - v0 <= v1 - value else s1
+            return f"介于{label(s0)}与{label(s1)}之间，更接近{label(closer)}"
+    return ""
+
+
 def implied_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
-    """What the price requires of each solved input, other base inputs held."""
-    base = vf.inputs("base")
-    return [
-        f"{INPUT_LABELS.get(k, k)} {fmt_input(k, v)}（基准 {fmt_input(k, base[k])}）"
-        for k, v in result.implied.items()
-    ]
+    """What the price requires of each solved input (other base inputs held), next to every scenario's value."""
+    out = []
+    for k, v in result.implied.items():
+        points = {s: vf.inputs(s)[k] for s in SCENARIOS if k in vf.inputs(s)}
+        shown = " · ".join(f"{SCENARIO_LABELS[s]} {fmt_input(k, x)}" for s, x in points.items())
+        name = INPUT_LABELS.get(k, k)
+        gap = " " if name[-1].isascii() else ""  # "EV/Sales 需", "目标年度收入需"
+        out.append(f"{name}{gap}需 {fmt_input(k, v)}：{shown} → {_position(v, points)}")
+    return out
+
+
+def _edge(v: float) -> str:
+    return f"${v:,.0f}" if float(v).is_integer() else f"${v:,.2f}"
+
+
+def band_range(b) -> str:
+    """Short range text for a price band: "$45–$60", "$40 以下", "$150 以上"."""
+    if b.low is None:
+        return f"{_edge(b.high)} 以下"
+    if b.high is None:
+        return f"{_edge(b.low)} 以上"
+    return f"{_edge(b.low)}–{_edge(b.high)}"
+
+
+def band_table(result: ValuationResult) -> pd.DataFrame:
+    """Price bands low to high with their range; the band holding the price is marked."""
+    bands = sorted(result.bands, key=lambda b: -math.inf if b.low is None else b.low)
+    rows = []
+    for b in bands:
+        lo = -math.inf if b.low is None else b.low
+        hi = math.inf if b.high is None else b.high
+        here = result.price is not None and lo <= result.price <= hi
+        rows.append(
+            {
+                "价格带": b.label,
+                "范围": band_range(b),
+                "现价": f"← 现价 {_price(result.price)}" if here else "",
+            }
+        )
+    return pd.DataFrame(rows, columns=["价格带", "范围", "现价"])
+
+
+def changelog_table(text: str) -> pd.DataFrame | None:
+    """The change log's Markdown table, newest entry first (None when there is no table or no rows)."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip().startswith("|")]
+    if len(lines) < 3:
+        return None
+    cells = lambda ln: [c.strip() for c in ln.strip("|").split("|")]
+    header = cells(lines[0])
+    rows = [cells(ln) for ln in lines[2:] if not set(ln) <= set("|-: ")]
+    rows = [r for r in rows if len(r) == len(header)]
+    if not rows:
+        return None
+    return pd.DataFrame(rows[::-1], columns=header)
 
 
 def _band_text(b) -> str:

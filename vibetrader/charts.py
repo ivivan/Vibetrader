@@ -202,6 +202,8 @@ def valuation_bands_chart(result) -> go.Figure:
     """
     import math
 
+    from vibetrader.valuation.report import band_range
+
     values = dict(zip(result.scenarios["scenario"], result.scenarios["value"], strict=True))
     edges = [e for b in result.bands for e in (b.low, b.high) if e is not None]
     points = [v for v in values.values() if math.isfinite(v)]
@@ -230,7 +232,7 @@ def valuation_bands_chart(result) -> go.Figure:
             y=1,
             yref="paper",
             yanchor="bottom",
-            text=b.label,
+            text=f"{b.label}<br>{band_range(b)}",
             showarrow=False,
             font={"color": INK_2, "size": 11},
         )
@@ -244,7 +246,7 @@ def valuation_bands_chart(result) -> go.Figure:
                 name=SCENARIO_NAMES[scenario],
                 mode="markers+text",
                 marker={"size": 12, "color": color, "line": {"color": "white", "width": 2}},
-                text=[f"${value:,.0f}"],
+                text=[f"{SCENARIO_NAMES[scenario]} ${value:,.0f}"],
                 textposition="bottom center",
                 textfont={"color": INK},
                 hovertemplate=f"{SCENARIO_NAMES[scenario]}: $%{{x:,.2f}}<extra></extra>",
@@ -266,9 +268,9 @@ def valuation_bands_chart(result) -> go.Figure:
         )
     _layout(fig, legend=True)
     fig.update_layout(
-        height=240,
+        height=260,
         hovermode="closest",
-        margin={"l": 8, "r": 8, "t": 40, "b": 8},
+        margin={"l": 8, "r": 8, "t": 56, "b": 8},
         legend={"orientation": "h", "yanchor": "top", "y": -0.25, "x": 0},
     )
     fig.update_xaxes(range=[0, top], tickprefix="$", showgrid=True, gridcolor=GRID)

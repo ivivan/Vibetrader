@@ -62,6 +62,8 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   reloads edited modules on the next rerun, but a cached instance keeps running the old code (this caused
   stale-code errors twice). `ui.common.get_service()` builds a fresh one per run.
 - `ui/` is an installed package (`ui.common`) so pages work both under `st.navigation` and `AppTest`.
+  Page scripts live in `ui/views/`, never `ui/pages/`: a `pages/` folder beside the entry script switches Streamlit
+  to legacy multipage mode, so `streamlit_app.py` (st.navigation, wide layout) never runs (`test_no_legacy_pages_folder`).
 - **Valuation** (`vibetrader/valuation/`, design `docs/superpowers/specs/2026-12-09-valuation-engine-design.md`):
   `research/<TICKER>/valuation.yaml` (bear/base/bull inputs, bands, watch list, narrative) → `params.load_valuation`
   → `engine.evaluate` against the latest stored close (none → the file's price, flagged) → `report.render_report`.

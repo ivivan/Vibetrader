@@ -41,8 +41,11 @@ from vibetrader.update import (
 from vibetrader.valuation import briefing
 from vibetrader.valuation.briefing import ChangesView
 from vibetrader.valuation.engine import Check, ValuationResult, evaluate
+from vibetrader.valuation.models import MODELS
 from vibetrader.valuation.params import ValuationFile, list_tickers, load_valuation, valuation_path
 from vibetrader.valuation.report import (
+    band_table,
+    changelog_table,
     facts_table,
     implied_lines,
     reality_lines,
@@ -93,6 +96,10 @@ class ValuationView:
     reality: list[str] = field(default_factory=list)  # scenarios vs today's revenue and share count
     raw_facts: dict = field(default_factory=dict)  # item → Fact, for the report
     facts_note: str | None = None  # why there are no facts, in plain words
+    bands: pd.DataFrame | None = None  # price bands low → high with ranges; the one holding the price marked
+    bands_from_file: bool = True  # False: split automatically from the bear/base/bull values
+    history: pd.DataFrame | None = None  # changelog rows, newest first (None: no entries)
+    model_label: str = ""  # plain name of the model, e.g. 远期 EV/Sales
 
 
 def _trades_frame(trades: list[Trade]) -> pd.DataFrame:
@@ -458,6 +465,10 @@ class Service:
             reality_lines(vf, result),
             facts,
             None if facts else self._facts_note(tk),
+            band_table(result),
+            bool(vf.bands),
+            changelog_table(changelog),
+            MODELS[vf.model].label,
         )
 
     def changes(self, ticker: str) -> ChangesView:

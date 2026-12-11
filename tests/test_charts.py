@@ -127,3 +127,16 @@ def test_valuation_bands_chart_without_price():
     vf.price = None
     fig = charts.valuation_bands_chart(evaluate(vf, None, None, date(2026, 9, 22)))
     assert [t.name for t in fig.data] == ["熊市", "基准", "牛市"]
+
+
+def test_valuation_bands_chart_labels_ranges_and_values():
+    from pathlib import Path
+
+    from vibetrader.valuation.engine import evaluate
+    from vibetrader.valuation.params import load_valuation
+
+    vf = load_valuation(Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml")
+    fig = charts.valuation_bands_chart(evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 22)))
+    texts = [a.text for a in fig.layout.annotations]
+    assert "需验证区间<br>$65–$85" in texts and "明显悲观<br>$40 以下" in texts
+    assert fig.data[0].text[0] == "熊市 $14" and fig.data[3].text[0] == "现价 $72.00"
