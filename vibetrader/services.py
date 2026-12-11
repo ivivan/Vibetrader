@@ -22,12 +22,14 @@ from vibetrader.config import (
 )
 from vibetrader.importers.manual_csv import ManualCsvImporter, load_watchlist
 from vibetrader.ledger.positions import adjust_for_splits, cash_as_of
+from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
 from vibetrader.market.provider import PriceProvider
 from vibetrader.models import Trade
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.update import (
+    SEC_SETUP_MESSAGE,
     UpdateReport,
     default_event_providers,
     event_tickers,
@@ -488,6 +490,35 @@ class Service:
             reality=view.reality,
             facts_note=view.facts_note,
         )
+
+    def filing_text(self, ticker: str, accession: str) -> tuple[Path, list[tuple[str, int]]]:
+        """Readable text of a stored filing (main document + EX-99 exhibits), cached under data/filings/.
+
+        Returns the file and (document type, characters) per part. Raises LookupError, in plain words, when the
+        filing is not in the store or SEC is not configured.
+        """
+        tk = ticker.upper()
+        path = self.settings.data_dir / "filings" / tk / f"{accession}.txt"
+        if path.exists():
+            return path, filing_text.parts_in(path.read_text(encoding="utf-8"))
+        stored = self.store.get_filings([tk])
+        row = stored[stored["accession"] == accession]
+        if row.empty:
+            raise LookupError(
+                f"{accession} 不在 {tk} 已保存的申报文件中：先运行 python -m vibetrader.update，"
+                f"再用 --changes 查看编号"
+            )
+        _, provider = self.events or default_event_providers(self.settings)
+        if provider is None:
+            raise LookupError(f"SEC 未配置：{self.sec_problem() or SEC_SETUP_MESSAGE}")
+        form, cik = str(row["form"].iloc[0]), int(row["cik"].iloc[0])
+        docs = filing_text.split_submission(provider.submission_text(cik, accession))
+        keep = [(t, filing_text.html_to_text(b)) for t, b in docs if filing_text.wanted(t, form)]
+        if not keep and docs:  # unusual layout: fall back to the first document
+            keep = [(docs[0][0], filing_text.html_to_text(docs[0][1]))]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(filing_text.join_parts(keep), encoding="utf-8")
+        return path, [(t, len(text)) for t, text in keep]
 
     def _facts_note(self, ticker: str) -> str:
         st = self.store.fetch_status()

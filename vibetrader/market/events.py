@@ -143,6 +143,8 @@ class FilingsProvider(Protocol):
 
     def company_facts(self, ticker: str) -> list[Fact]: ...
 
+    def submission_text(self, cik: int, accession: str) -> str: ...
+
 
 class NotAFiler(LookupError):
     """Ticker has no SEC filings of its own (fund, foreign issuer, typo)."""
@@ -168,13 +170,18 @@ class SecFilings:
         self._ciks: dict[str, int] | None = None
         self._map_error: Exception | None = None
 
-    def _get(self, url: str) -> dict:
+    ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{folder}/{accession}.txt"
+
+    def _fetch(self, url: str) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": self.user_agent})
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.load(resp)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read()
         finally:
             time.sleep(self.pause)  # pace failures too, or a refusal turns into a burst of retries
+
+    def _get(self, url: str) -> dict:
+        return json.loads(self._fetch(url))
 
     def _cik(self, ticker: str) -> int:
         if self._map_error is not None:  # ticker map failed earlier in this run: don't hammer SEC
@@ -204,6 +211,11 @@ class SecFilings:
             raise
         return parse_company_facts(ticker, doc)
 
+    def submission_text(self, cik: int, accession: str) -> str:
+        """The filing's complete submission text (every document, SGML-wrapped)."""
+        url = self.ARCHIVE_URL.format(cik=cik, folder=accession.replace("-", ""), accession=accession)
+        return self._fetch(url).decode("utf-8", errors="replace")
+
 
 class FakeEvents:
     """In-memory earnings + filings provider for tests."""
@@ -214,7 +226,10 @@ class FakeEvents:
         filings: dict[str, list[Filing]] | None = None,
         fail: set[str] = frozenset(),
         facts: dict[str, list[Fact]] | None = None,
+        documents: dict[str, str] | None = None,
     ):
+        self._documents = documents or {}
+        self.documents_calls = 0
         self._earnings = earnings or {}
         self._filings = filings or {}
         self._facts = facts or {}
@@ -240,3 +255,7 @@ class FakeEvents:
         if ticker not in self._facts:
             raise NotAFiler(f"{ticker} is not an SEC filer (fund, foreign issuer or unknown ticker)")
         return list(self._facts[ticker])
+
+    def submission_text(self, cik: int, accession: str) -> str:
+        self.documents_calls += 1
+        return self._documents[accession]

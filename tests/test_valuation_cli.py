@@ -94,3 +94,8 @@ def test_cli_changes_without_data(research, capsys):
 def test_cli_changes_excludes_other_modes(research):
     with pytest.raises(SystemExit):
         main(["RKLB", "--changes", "--write"])
+
+
+def test_cli_read_filing_unknown(research, capsys):
+    assert main(["RKLB", "--read-filing", "0001-26-000001"]) == 2
+    assert "update" in capsys.readouterr().err

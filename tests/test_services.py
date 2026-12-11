@@ -424,3 +424,28 @@ def test_changes_view(tmp_path):
     text = render_briefing(v)
     assert text.startswith("# NVDA 自 2026-01-07 以来的变化")
     assert "$90.00" in text and "$62.00" in text and "## 6. 待网络核实" in text
+
+
+def test_filing_text_cached(tmp_path):
+    from test_filing_text import SUB
+
+    ev = FakeEvents(earnings=EVENTS._earnings, filings=EVENTS._filings, documents={"a1": SUB})
+    svc = make_research(tmp_path, events=(ev, ev))
+    path, parts = svc.filing_text("AAPL", "a1")
+    assert path == tmp_path / "filings" / "AAPL" / "a1.txt"
+    assert [t for t, _ in parts] == ["8-K", "EX-99.1"]
+    assert "Revenue of $267.8 million" in path.read_text(encoding="utf-8")
+    again, parts_again = svc.filing_text("AAPL", "a1")
+    assert ev.documents_calls == 1 and again == path and parts_again == parts
+
+
+def test_filing_text_unknown_accession(tmp_path):
+    with pytest.raises(LookupError, match="update"):
+        make_research(tmp_path).filing_text("AAPL", "zzz")
+
+
+def test_filing_text_without_sec(tmp_path):
+    svc = make_research(tmp_path)  # filings stored by the fake
+    no_sec = Service(svc.settings, provider=svc.provider, today=lambda: TODAY, events=(EVENTS, None))
+    with pytest.raises(LookupError, match="SEC"):
+        no_sec.filing_text("AAPL", "a1")

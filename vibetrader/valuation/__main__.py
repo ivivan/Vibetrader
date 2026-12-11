@@ -1,4 +1,4 @@
-"""python -m vibetrader.valuation [TICKER] [--price P] [--write] [--file PATH] [--changes]
+"""python -m vibetrader.valuation [TICKER] [--price P] [--write] [--file PATH] [--changes] [--read-filing ACC]
 
 Recomputes research/<TICKER>/valuation.yaml against the latest stored close and prints the report, so a
 Claude Code session never does the arithmetic itself. No ticker: list the tickers with a valuation file.
@@ -44,7 +44,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="what changed since the file was written (for an update proposal)",
     )
+    parser.add_argument(
+        "--read-filing",
+        metavar="ACCESSION",
+        help="save a filing's text to data/filings/ (needs the SEC contact)",
+    )
     args = parser.parse_args(argv)
+    if args.read_filing and (args.changes or args.write or args.facts or args.price is not None or args.file):
+        parser.error("--read-filing stands alone")
     if args.changes and (args.write or args.facts or args.price is not None or args.file is not None):
         parser.error("--changes stands alone: drop --write, --facts, --price and --file")
     if args.file is not None and args.write:
@@ -55,6 +62,18 @@ def main(argv: list[str] | None = None) -> int:
     svc = Service(Settings.from_env())
     if not args.ticker:
         print("\n".join(svc.valuation_tickers()))
+        return 0
+    if args.read_filing:
+        if not args.ticker:
+            parser.error("--read-filing needs a ticker")
+        try:
+            path, parts = svc.filing_text(args.ticker, args.read_filing)
+        except LookupError as e:
+            print(e, file=sys.stderr)
+            return 2
+        print(path)
+        for kind, size in parts:
+            print(f"  {kind}: {size:,} characters")
         return 0
     if args.changes:
         try:

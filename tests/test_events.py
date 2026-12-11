@@ -157,3 +157,24 @@ def test_sec_map_failure_not_retried_and_paced(monkeypatch):
 
 def test_earnings_without_time_of_day():
     assert earnings_timing(datetime(2027, 1, 28, 0, 0, tzinfo=ET)) == "time not announced"
+
+
+def test_submission_text_url_and_user_agent(monkeypatch):
+    import io
+
+    from vibetrader.market import events as ev
+
+    seen = []
+
+    def fake(req, timeout):
+        seen.append((req.full_url, req.get_header("User-agent")))
+        return io.BytesIO(b"<SEC-DOCUMENT>")
+
+    monkeypatch.setattr(ev.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(ev.time, "sleep", lambda s: None)
+    text = ev.SecFilings("Jo jo@mail.test").submission_text(1819994, "0001819994-26-000073")
+    assert text == "<SEC-DOCUMENT>"
+    assert seen[0][0] == (
+        "https://www.sec.gov/Archives/edgar/data/1819994/000181999426000073/0001819994-26-000073.txt"
+    )
+    assert "jo@mail.test" in seen[0][1]
