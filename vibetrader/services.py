@@ -415,13 +415,14 @@ class Service:
             raise FileNotFoundError(2, "no research folder configured", "research")
         return Path(self.settings.research_dir) / ticker.upper()
 
-    def valuation(self, ticker: str, price: float | None = None) -> ValuationView:
+    def valuation(self, ticker: str, price: float | None = None, file: Path | None = None) -> ValuationView:
         """Recompute the valuation file against the latest stored close (or `price`, for what-ifs).
 
+        `file`: another parameter file (a proposal) instead of research/<TICKER>/valuation.yaml.
         Raises ValuationError for an unusable file. No stored close → the file's own price, flagged.
         """
         folder = self._research(ticker)
-        vf = load_valuation(valuation_path(folder.parent, ticker))
+        vf = load_valuation(Path(file) if file is not None else valuation_path(folder.parent, ticker))
         tk = ticker.upper()  # prices are fetched by folder name
         what_if = price is not None
         if what_if:

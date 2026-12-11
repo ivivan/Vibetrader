@@ -1,4 +1,4 @@
-"""python -m vibetrader.valuation [TICKER] [--price P] [--write]
+"""python -m vibetrader.valuation [TICKER] [--price P] [--write] [--file PATH]
 
 Recomputes research/<TICKER>/valuation.yaml against the latest stored close and prints the report, so a
 Claude Code session never does the arithmetic itself. No ticker: list the tickers with a valuation file.
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import math
 import sys
+from pathlib import Path
 
 from vibetrader.config import Settings
 from vibetrader.services import Service
@@ -34,7 +35,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--facts", action="store_true", help="only the latest SEC facts and the reality check"
     )
+    parser.add_argument(
+        "--file", type=Path, help="recompute another parameter file (a proposal) for this ticker"
+    )
     args = parser.parse_args(argv)
+    if args.file is not None and args.write:
+        parser.error("--write saves reports only for the approved file; drop --file")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # reports are Chinese; Windows consoles default to cp1252
 
@@ -43,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(svc.valuation_tickers()))
         return 0
     try:
-        view = svc.valuation(args.ticker, args.price)
+        view = svc.valuation(args.ticker, args.price, args.file)
     except (ValuationError, FileNotFoundError) as e:
         print(e, file=sys.stderr)
         return 2

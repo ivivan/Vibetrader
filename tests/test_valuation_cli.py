@@ -66,3 +66,19 @@ def test_cli_facts(research, capsys):
     assert "现金" in out and "$2.13B" in out and "比现在" in out
     assert main(["RKLB"]) == 0
     assert "最新财报数据（SEC）" in capsys.readouterr().out
+
+
+def test_cli_file_same_as_normal(research, capsys):
+    assert main(["RKLB"]) == 0
+    normal = capsys.readouterr().out
+    assert main(["RKLB", "--file", str(research / "RKLB" / "valuation.yaml")]) == 0
+    assert capsys.readouterr().out == normal
+
+
+def test_cli_file_missing(research, capsys):
+    assert main(["RKLB", "--file", "nope.yaml"]) == 2
+
+
+def test_cli_file_refuses_write(research):
+    with pytest.raises(SystemExit):
+        main(["RKLB", "--file", str(research / "RKLB" / "valuation.yaml"), "--write"])

@@ -395,3 +395,19 @@ def test_valuation_without_facts(tmp_path):
 def test_valuation_explains_why_no_facts(tmp_path):
     view = make_research(tmp_path).valuation("NVDA")  # SEC configured in the fake, NVDA not a filer there
     assert "not an SEC filer" in view.facts_note
+
+
+def test_valuation_from_proposed_file(tmp_path):
+    svc = make_research(tmp_path)
+    proposed = tmp_path / "proposed.yaml"
+    proposed.write_text(VALUATION.replace("ev_sales: 10", "ev_sales: 12"), encoding="utf-8")
+    view = svc.valuation("NVDA", file=proposed)
+    assert view.result.value("base") == pytest.approx((1800e9 + 50e9) / 25e9)
+    assert svc.valuation("NVDA").result.value("base") == pytest.approx((1500e9 + 50e9) / 25e9)
+
+
+def test_valuation_file_for_other_ticker_is_error(tmp_path):
+    svc = make_research(tmp_path)
+    other = tmp_path / "other.yaml"
+    other.write_text(VALUATION.replace("ticker: NVDA", "ticker: AMD"), encoding="utf-8")
+    assert any(c.level == "error" for c in svc.valuation("NVDA", file=other).result.checks)
