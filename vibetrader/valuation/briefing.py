@@ -229,7 +229,11 @@ def _position(r: ValuationResult) -> str:
 def render_briefing(v: ChangesView) -> str:
     """Markdown briefing: what changed since the file, for a valuation update proposal."""
     t = v.file.ticker
-    out = [f"# {t} 自 {v.since} 以来的变化", "", "## 1. 价格与估值位置", ""]
+    out = [f"# {t} 自 {v.since} 以来的变化", ""]
+    errors = [c.message for c in v.now.checks if c.level == "error"]
+    if errors:
+        out += [f"- ❌ {m}" for m in errors] + ["", "参数文件有错误：先修正，再写提案。", ""]
+    out += ["## 1. 价格与估值位置", ""]
     then_price = f"{_price(v.then.price)}（{v.then.price_date or v.since}）" if v.then.price else MISSING
     out.append(f"- 参数文件价格：{then_price}；{_position(v.then)}")
     if v.now.price_from_file or v.now.price is None:

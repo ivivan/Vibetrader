@@ -512,10 +512,16 @@ class Service:
         if provider is None:
             raise LookupError(f"SEC 未配置：{self.sec_problem() or SEC_SETUP_MESSAGE}")
         form, cik = str(row["form"].iloc[0]), int(row["cik"].iloc[0])
-        docs = filing_text.split_submission(provider.submission_text(cik, accession))
+        try:
+            raw = provider.submission_text(cik, accession)
+        except OSError as e:  # URLError, HTTPError (403/429/503) and timeouts are all OSErrors
+            raise LookupError(f"无法从 SEC 下载 {accession}（{type(e).__name__}: {e}），稍后重试") from e
+        docs = filing_text.split_submission(raw)
         keep = [(t, filing_text.html_to_text(b)) for t, b in docs if filing_text.wanted(t, form)]
         if not keep and docs:  # unusual layout: fall back to the first document
             keep = [(docs[0][0], filing_text.html_to_text(docs[0][1]))]
+        if not keep:  # e.g. a throttle page instead of the filing: never cache it
+            raise LookupError(f"SEC 返回的 {accession} 内容无法识别为申报文件，稍后重试")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(filing_text.join_parts(keep), encoding="utf-8")
         return path, [(t, len(text)) for t, text in keep]

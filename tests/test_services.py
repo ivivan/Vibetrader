@@ -449,3 +449,38 @@ def test_filing_text_without_sec(tmp_path):
     no_sec = Service(svc.settings, provider=svc.provider, today=lambda: TODAY, events=(EVENTS, None))
     with pytest.raises(LookupError, match="SEC"):
         no_sec.filing_text("AAPL", "a1")
+
+
+class _Offline(FakeEvents):
+    def submission_text(self, cik, accession):
+        import urllib.error
+
+        raise urllib.error.URLError("offline")
+
+
+def test_filing_text_download_error_is_plain_and_not_cached(tmp_path):
+    ev = _Offline(earnings=EVENTS._earnings, filings=EVENTS._filings)
+    svc = make_research(tmp_path, events=(ev, ev))
+    with pytest.raises(LookupError, match="SEC"):
+        svc.filing_text("AAPL", "a1")
+    assert not (tmp_path / "filings" / "AAPL" / "a1.txt").exists()
+
+
+def test_filing_text_unreadable_answer_not_cached(tmp_path):
+    ev = FakeEvents(
+        earnings=EVENTS._earnings, filings=EVENTS._filings, documents={"a1": "<html>Rate limited</html>"}
+    )
+    svc = make_research(tmp_path, events=(ev, ev))
+    with pytest.raises(LookupError):
+        svc.filing_text("AAPL", "a1")
+    assert not (tmp_path / "filings" / "AAPL" / "a1.txt").exists()
+
+
+def test_changes_shows_error_checks(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    svc = make_research(tmp_path)
+    path = tmp_path / "research" / "NVDA" / "valuation.yaml"
+    path.write_text(VALUATION.replace("ticker: NVDA", "ticker: AMD"), encoding="utf-8")
+    text = render_briefing(svc.changes("NVDA"))
+    assert "❌" in text and "folder is NVDA" in text
