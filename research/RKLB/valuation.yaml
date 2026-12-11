@@ -1,53 +1,55 @@
 # RKLB valuation parameters. Numbers recomputed by: python -m vibetrader.valuation RKLB
+# Updated 2026-12-11 from proposals/2026-12-11-proposal.md (approved; bands lowered as suggested there).
 ticker: RKLB
-as_of: 2026-09-23
+as_of: 2026-12-11
 model: ev_sales
 target_year: 2028
-price: {value: 72.00, kind: fact, source: "9/22 close $71.98", date: 2026-09-22}
+price: {value: 56.67, kind: fact, source: "12/10 close (Yahoo, local store)", date: 2026-12-10}
 
 scenarios:
   bear:
-    revenue: {value: 2.2B, kind: assumption, source: "2028 combined revenue"}
+    revenue: {value: 2.2B, kind: assumption, source: "2028 combined; Neutron slips again, Iridium closes 2027; unchanged"}
     ev_sales: 6
-    net_debt: 3.0B
-    diluted_shares: 750M
+    net_debt: {value: 1.23B, kind: assumption, source: "pro-forma: 10-Q cash+securities 4.70B − Iridium cash 2.86B − fees 0.10B − Iridium term loans 1.775B − burn 1.2B to end-2028"}
+    diluted_shares: {value: 800M, kind: assumption, source: "pro-forma 727M (632M common + 41M pref + 11M awards + 42M Iridium stock) +10% further raises"}
   base:
-    revenue: {value: 3.4B, kind: assumption}
+    revenue: {value: 3.0B, kind: assumption, source: "2028 combined: standalone ~1.9B (2027 consensus 1.34B; Neutron 2027 debut) + Iridium ~1.1B"}
     ev_sales: 10
-    net_debt: 2.0B
-    diluted_shares: 700M
+    net_debt: {value: 0.63B, kind: assumption, source: "pro-forma as bear, burn 0.6B to end-2028"}
+    diluted_shares: {value: 745M, kind: assumption, source: "pro-forma 727M +2.5% SBC to 2028"}
   bull:
-    revenue: {value: 5.0B, kind: assumption}
+    revenue: {value: 4.4B, kind: assumption, source: "2028 combined; Neutron cadence one year later than prior bull"}
     ev_sales: 14
-    net_debt: 1.2B
-    diluted_shares: 660M
+    net_debt: {value: 0.23B, kind: assumption, source: "pro-forma as bear, burn 0.2B to end-2028"}
+    diluted_shares: {value: 727M, kind: assumption, source: "pro-forma 727M, no further raises (ratio <0.4 if RKLB >$67.50 at close)"}
 
 bands:
-  - {high: 40, label: 明显悲观}
-  - {low: 45, high: 60, label: 基准区间}
-  - {low: 65, high: 85, label: 需验证区间}
-  - {low: 100, high: 120, label: 牛市定价}
-  - {low: 150, label: 全面成功}
+  - {high: 30, label: 明显悲观}
+  - {low: 35, high: 50, label: 基准区间}
+  - {low: 55, high: 75, label: 需验证区间}
+  - {low: 80, high: 100, label: 牛市定价}
+  - {low: 120, label: 全面成功}
 
 sensitivity: [revenue, ev_sales]
 
 watch:
-  - Neutron 一级贮箱/静点火、上台时间，以及是否明确滑出 2026
-  - Iridium FCC/股东审批、融资结构、现金对价规模
-  - Q3 收入是否落在 $2.50–2.65 亿、毛利率是否守住指引
-  - 积压中 12 个月可确认部分是否继续增长
-  - Electron 年发射次数与国防/星座新签订单
+  - Neutron 一级箭体静水压与低温试验（公司称 2027 Q1）、首飞时间是否滑出 2027 上半年
+  - Iridium FCC 同意与外国监管审批；外部截止日 2027-06-28
+  - Q4 收入是否落在 $2.70–2.90 亿、GAAP 毛利率 34–36%
+  - 积压 $35.7 亿中 12 个月内确认比例（Q3 为 33%，Q2 约 45%）是否回升
+  - 是否再启动股权融资（ATM）及 2026 Q4–2027 现金消耗
 
 invalidation:
   - Neutron 明确延至 2028 以后
-  - Iridium 融资条件恶化或审批失败
+  - Iridium 交易被 FCC 否决或在 2027-06-28 前终止
+  - Iridium 交割前再进行超过 $10 亿的股权融资
 
 notes:
-  conclusion: 基本面没有崩，崩的是"Neutron 年底首飞 + Iridium 顺利整合"的同步定价。
+  conclusion: 资本结构从"举债收购"变成"增发收购"：净债务大降、股数大增；Neutron 首飞推迟到 2027，基准收入下调。现价落在基准区间。
   thesis: 收入 ≈ 已交付业务 + 订单积压转化 + 新项目商业化 + 并购并表
   rating: hold
 
 narratives:
-  bear: Neutron 再延至 2028 以后；Iridium 融资条件恶化或审批拖延；航天系统增速回落。
-  base: Neutron 2027 年完成首飞并开始低频次商业发射；Iridium 2027 年中交割，但协同慢于宣传。
-  bull: Neutron 2026 末/2027 初成功、很快进入可复用节奏；Iridium 频谱+国防/企业服务打开第二曲线。
+  bear: Neutron 再次推迟、2028 仅少量飞行；Iridium 2027 交割但协同慢；现金消耗高，交割后再融资约 10%。
+  base: Neutron 2027 年中首飞、2028 年低频商业发射；Iridium 2027 年中交割，2028 年全年并表；仅 SBC 稀释。
+  bull: Neutron 2027 上半年首飞并较快进入可复用节奏；Iridium 频谱 + 国防/企业服务打开第二曲线；无需再融资。
