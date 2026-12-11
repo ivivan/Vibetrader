@@ -7,6 +7,7 @@ session (and the owner) to work from. Local data only, no network.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 import pandas as pd
@@ -14,8 +15,16 @@ import pandas as pd
 from vibetrader.config import BENCHMARKS, MARKET_SERIES, YIELD_SERIES
 from vibetrader.market.events import earnings_timing
 from vibetrader.models import Fact
+from vibetrader.valuation.engine import ValuationResult
 from vibetrader.valuation.params import SCENARIOS, ValuationFile
-from vibetrader.valuation.report import SCENARIO_LABELS, _money, fmt_input, net_debt_from_facts
+from vibetrader.valuation.report import (
+    SCENARIO_LABELS,
+    _markdown_table,
+    _money,
+    _price,
+    fmt_input,
+    net_debt_from_facts,
+)
 
 MISSING = "—"
 FILINGS_KEPT_DAYS = 365  # update.FILINGS_LOOKBACK_DAYS
@@ -112,6 +121,10 @@ def filings_since(filings: pd.DataFrame, since: date, today: date) -> tuple[pd.D
     return other.reindex(columns=cols).reset_index(drop=True), notes
 
 
+def _num(v) -> float | str:
+    return MISSING if v is None or (isinstance(v, float) and math.isnan(v)) else v
+
+
 def earnings_since(earnings: pd.DataFrame, since: date, today: date) -> tuple[pd.DataFrame, str | None]:
     """Earnings reported between `since` and today, and the next scheduled date as text (None if unknown)."""
     rows, upcoming = [], []
@@ -122,9 +135,9 @@ def earnings_since(earnings: pd.DataFrame, since: date, today: date) -> tuple[pd
                 {
                     "日期": str(day),
                     "时间": earnings_timing(e["when"]),
-                    "EPS 预期": e["eps_estimate"],
-                    "EPS 实际": e["eps_reported"],
-                    "意外%": e["surprise_pct"],
+                    "EPS 预期": _num(e["eps_estimate"]),
+                    "EPS 实际": _num(e["eps_reported"]),
+                    "意外%": _num(e["surprise_pct"]),
                 }
             )
         elif day > today:
@@ -188,3 +201,95 @@ def inputs_vs_facts(vf: ValuationFile, facts: dict[str, Fact]) -> pd.DataFrame |
             }
         )
     return pd.DataFrame(rows, columns=COMPARE_COLUMNS)
+
+
+@dataclass
+class ChangesView:
+    file: ValuationFile
+    since: date  # base_date(file)
+    then: ValuationResult  # the file evaluated at its own price
+    now: ValuationResult  # the file evaluated at the latest stored close (with facts)
+    market: pd.DataFrame
+    relative: list[str]
+    filings: pd.DataFrame
+    filing_notes: list[str]
+    earnings: pd.DataFrame
+    next_earnings: str | None
+    comparison: pd.DataFrame | None
+    reality: list[str]
+    facts_note: str | None
+
+
+def _position(r: ValuationResult) -> str:
+    band = r.band or MISSING
+    closest = SCENARIO_LABELS.get(r.closest, MISSING) if r.closest else MISSING
+    return f"价格带「{band}」，最接近{closest}情景"
+
+
+def render_briefing(v: ChangesView) -> str:
+    """Markdown briefing: what changed since the file, for a valuation update proposal."""
+    t = v.file.ticker
+    out = [f"# {t} 自 {v.since} 以来的变化", "", "## 1. 价格与估值位置", ""]
+    then_price = f"{_price(v.then.price)}（{v.then.price_date or v.since}）" if v.then.price else MISSING
+    out.append(f"- 参数文件价格：{then_price}；{_position(v.then)}")
+    if v.now.price_from_file or v.now.price is None:
+        out.append("- 最新收盘价：没有已保存的收盘价（运行 python -m vibetrader.update 后再看）")
+    else:
+        change = f"{v.now.price / v.then.price - 1:+.1%}" if v.then.price else MISSING
+        out.append(
+            f"- 最新收盘价：{_price(v.now.price)}（{v.now.price_date}），变化 {change}；{_position(v.now)}"
+        )
+        ups = v.now.scenarios.set_index("scenario")
+        parts = [
+            f"{SCENARIO_LABELS[s]} {_price(ups.loc[s, 'value'])}（{ups.loc[s, 'upside']:+.1%}）"
+            for s in SCENARIOS
+            if s in ups.index and not math.isnan(ups.loc[s, "value"])
+        ]
+        if parts:
+            out.append("- 按现价的情景价值与空间：" + "；".join(parts))
+
+    out += ["", "## 2. 市场环境", "", _markdown_table(v.market), ""]
+    out += [f"- {line}" for line in v.relative]
+    out.append("- 利率与 VIX 只作为证据；是否调整倍数或折现率由提案说明理由。")
+
+    out += ["", "## 3. SEC 申报文件", ""]
+    if v.filings.empty:
+        out.append("自参数日期以来没有 10-K/10-Q/8-K。")
+    else:
+        rows = v.filings.assign(link=[f"[链接]({u})" for u in v.filings["url"]]).drop(columns=["url"])
+        out.append(
+            _markdown_table(
+                rows.rename(
+                    columns={
+                        "filed": "日期",
+                        "form": "类型",
+                        "description": "说明",
+                        "accession": "编号",
+                        "link": "链接",
+                    }
+                )
+            )
+        )
+        out.append("")
+        out.append("读取全文：python -m vibetrader.valuation " + t + " --read-filing <编号>")
+    out += [f"- {n}" for n in v.filing_notes]
+
+    out += ["", "## 4. 财报", ""]
+    out.append("自参数日期以来没有已公布的财报。" if v.earnings.empty else _markdown_table(v.earnings))
+    out += ["", f"- 下次财报：{v.next_earnings or '未知'}"]
+
+    out += ["", "## 5. 最新财报数据与参数文件对比", ""]
+    if v.comparison is None or v.comparison.empty:
+        out.append(v.facts_note or "没有 SEC 财报数据。")
+    else:
+        out.append(_markdown_table(v.comparison))
+        out.append("")
+        out.append("- 每个数字都标明了 XBRL 标签；看起来不合理的数字（例如债务极小）要用 10-Q 原文核对。")
+    out += [f"- {line}" for line in v.reality]
+
+    out += ["", "## 6. 待网络核实（观察清单与失效条件）", ""]
+    out += [f"- [ ] {w}" for w in v.file.watch]
+    out += [f"- [ ] {w}" for w in v.file.invalidation]
+    if not (v.file.watch or v.file.invalidation):
+        out.append("参数文件没有观察清单或失效条件。")
+    return "\n".join(out) + "\n"

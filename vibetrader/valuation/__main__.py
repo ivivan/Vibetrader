@@ -1,4 +1,4 @@
-"""python -m vibetrader.valuation [TICKER] [--price P] [--write] [--file PATH]
+"""python -m vibetrader.valuation [TICKER] [--price P] [--write] [--file PATH] [--changes]
 
 Recomputes research/<TICKER>/valuation.yaml against the latest stored close and prints the report, so a
 Claude Code session never does the arithmetic itself. No ticker: list the tickers with a valuation file.
@@ -14,6 +14,7 @@ from pathlib import Path
 
 from vibetrader.config import Settings
 from vibetrader.services import Service
+from vibetrader.valuation.briefing import render_briefing
 from vibetrader.valuation.params import ValuationError
 from vibetrader.valuation.report import render_report
 
@@ -38,7 +39,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--file", type=Path, help="recompute another parameter file (a proposal) for this ticker"
     )
+    parser.add_argument(
+        "--changes",
+        action="store_true",
+        help="what changed since the file was written (for an update proposal)",
+    )
     args = parser.parse_args(argv)
+    if args.changes and (args.write or args.facts or args.price is not None or args.file is not None):
+        parser.error("--changes stands alone: drop --write, --facts, --price and --file")
     if args.file is not None and args.write:
         parser.error("--write saves reports only for the approved file; drop --file")
     if hasattr(sys.stdout, "reconfigure"):
@@ -47,6 +55,13 @@ def main(argv: list[str] | None = None) -> int:
     svc = Service(Settings.from_env())
     if not args.ticker:
         print("\n".join(svc.valuation_tickers()))
+        return 0
+    if args.changes:
+        try:
+            print(render_briefing(svc.changes(args.ticker)), end="")
+        except (ValuationError, FileNotFoundError) as e:
+            print(e, file=sys.stderr)
+            return 2
         return 0
     try:
         view = svc.valuation(args.ticker, args.price, args.file)

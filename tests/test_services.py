@@ -411,3 +411,16 @@ def test_valuation_file_for_other_ticker_is_error(tmp_path):
     other = tmp_path / "other.yaml"
     other.write_text(VALUATION.replace("ticker: NVDA", "ticker: AMD"), encoding="utf-8")
     assert any(c.level == "error" for c in svc.valuation("NVDA", file=other).result.checks)
+
+
+def test_changes_view(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    svc = make_research(tmp_path)
+    v = svc.changes("NVDA")
+    assert v.since == date(2026, 1, 7)
+    assert v.now.price == 62 and v.then.price == 90
+    assert "SPY" in set(v.market["项目"])
+    text = render_briefing(v)
+    assert text.startswith("# NVDA 自 2026-01-07 以来的变化")
+    assert "$90.00" in text and "$62.00" in text and "## 6. 待网络核实" in text

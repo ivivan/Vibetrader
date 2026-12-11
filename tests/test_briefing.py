@@ -168,3 +168,9 @@ def test_inputs_vs_facts_shares_and_net_debt():
 
 def test_inputs_vs_facts_none_without_facts():
     assert inputs_vs_facts(RKLB_FILE, {}) is None
+
+
+def test_earnings_since_missing_numbers_shown_as_dash():
+    today_report = pd.DataFrame([_ev(date(2026, 12, 11), -0.05)])
+    df, _ = earnings_since(today_report, date(2026, 9, 23), date(2026, 12, 11))
+    assert df.iloc[0]["EPS 实际"] == "—" and df.iloc[0]["EPS 预期"] == -0.05

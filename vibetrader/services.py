@@ -12,7 +12,14 @@ import pandas as pd
 
 from vibetrader.analysis import snapshot, technicals
 from vibetrader.analysis.indicators import indicators
-from vibetrader.config import BENCHMARKS, Settings, load_user_settings, sec_contact, sec_setup_problem
+from vibetrader.config import (
+    BENCHMARKS,
+    MARKET_SERIES,
+    Settings,
+    load_user_settings,
+    sec_contact,
+    sec_setup_problem,
+)
 from vibetrader.importers.manual_csv import ManualCsvImporter, load_watchlist
 from vibetrader.ledger.positions import adjust_for_splits, cash_as_of
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
@@ -29,6 +36,8 @@ from vibetrader.update import (
     run_update,
     tickers_to_update,
 )
+from vibetrader.valuation import briefing
+from vibetrader.valuation.briefing import ChangesView
 from vibetrader.valuation.engine import Check, ValuationResult, evaluate
 from vibetrader.valuation.params import ValuationFile, list_tickers, load_valuation, valuation_path
 from vibetrader.valuation.report import (
@@ -447,6 +456,37 @@ class Service:
             reality_lines(vf, result),
             facts,
             None if facts else self._facts_note(tk),
+        )
+
+    def changes(self, ticker: str) -> ChangesView:
+        """What changed since the valuation file was written (local data only), for an update proposal."""
+        view = self.valuation(ticker)
+        vf, tk, today = view.file, ticker.upper(), self.today()
+        since = briefing.base_date(vf)
+        prices = self.store.get_prices([tk, *BENCHMARKS, *MARKET_SERIES])
+        if vf.price is not None:
+            then_price, then_date = vf.price.value, vf.price.date or since
+        else:
+            then_price, then_date = snapshot.close_on_or_before(prices, tk, since)
+            then_price = None if then_date is None else then_price
+        then = evaluate(vf, then_price, then_date, today)
+        end = view.result.price_date if not view.result.price_from_file and view.result.price_date else today
+        filings, notes = briefing.filings_since(self.store.get_filings([tk]), since, today)
+        earnings, nxt = briefing.earnings_since(self.store.get_earnings([tk]), since, today)
+        return ChangesView(
+            file=vf,
+            since=since,
+            then=then,
+            now=view.result,
+            market=briefing.market_table(prices, tk, since, end),
+            relative=briefing.relative_moves(prices, tk, since, end),
+            filings=filings,
+            filing_notes=notes,
+            earnings=earnings,
+            next_earnings=nxt,
+            comparison=briefing.inputs_vs_facts(vf, view.raw_facts),
+            reality=view.reality,
+            facts_note=view.facts_note,
         )
 
     def _facts_note(self, ticker: str) -> str:
