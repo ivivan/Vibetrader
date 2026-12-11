@@ -54,6 +54,16 @@ page recomputes it against the latest close; from the command line:
 .venv/Scripts/python -m vibetrader.valuation RKLB --price 80 --write   # what-if price; saved as <date>-whatif-80.md
 ```
 
+To bring a valuation up to date (usually in a Claude Code session using the `scenario-valuation` skill):
+
+```bash
+.venv/Scripts/python -m vibetrader.valuation RKLB --changes                 # what changed since the file's date
+.venv/Scripts/python -m vibetrader.valuation RKLB --read-filing <number>    # save a filing's text (needs the SEC contact)
+.venv/Scripts/python -m vibetrader.valuation RKLB --file research/RKLB/proposals/<date>-valuation.yaml  # recompute a proposal
+```
+
+Proposals are written to `research/<TICKER>/proposals/`; nothing in `valuation.yaml` changes until you approve.
+
 Numbers may be written as `2.2B`, `750M`, `25%`. Stocks with a valuation file get prices on **Update prices**,
 and, once the SEC contact is set, the latest reported facts from their filings (cash, debt, shares, revenue).
 The page compares each scenario with them ("base needs revenue to grow 82% a year"); `--facts` prints them.

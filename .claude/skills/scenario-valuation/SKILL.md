@@ -222,6 +222,71 @@ EV = 目标年度合并收入 × EV/Sales
 
 ---
 
+## 4b. 在本项目中的更新流程（Vibetrader）
+
+在本仓库里更新一只股票的估值时，按以下顺序执行（命令在仓库根目录运行；Mac 用 `.venv/bin/python`，Windows 用 `.venv/Scripts/python`）：
+
+1. `python -m vibetrader.update`：价格、10 年/3 个月美债收益率、VIX、财报日期、SEC 申报文件和财报数据。
+2. `python -m vibetrader.valuation <T> --changes`：自参数文件日期以来的变化简报（价格与价格带、市场环境、申报文件、财报、最新财报数据与参数对比、待核实清单）。这是本次更新的事实底稿起点。
+3. 对简报中每份 10-Q/10-K/8-K 运行 `python -m vibetrader.valuation <T> --read-filing <编号>`，在保存的文本中读需要的部分（新闻稿 EX-99、资产负债表、流动性、股本、债务）。SEC 网站拒绝无联系人的请求，不要直接网页抓取 sec.gov。
+4. 网络搜索申报文件覆盖不到的内容：产品/项目里程碑、合同与订单、并购进展、分析师目标价与一致预期、利率与政策。每条信息必须带链接、日期和类别（事实 / 指引 / 一致预期 / 假设）。
+5. 按 §4 的处理顺序把每条信息映射到参数：先核实事实，再判断影响路径，再调参数；三个情景都要重新考虑。
+6. 写 `research/<T>/proposals/<YYYY-MM-DD>-valuation.yaml`：完整的拟议参数文件（新的 `as_of`、新的 `price`），只在提案文件夹里改。
+7. `python -m vibetrader.valuation <T> --file research/<T>/proposals/<YYYY-MM-DD>-valuation.yaml`：用 Python 重算拟议参数；提案里的所有数字都从这里和原文件的输出复制。
+8. 写 `research/<T>/proposals/<YYYY-MM-DD>-proposal.md`（骨架见下），然后**停下来请本人审批**。
+
+审批之后：把拟议 YAML（含本人要求的修改）复制到 `research/<T>/valuation.yaml`，在 `changelog.md` 末尾追加提案中的那一行，运行 `python -m vibetrader.valuation <T> --write`，并把提案的 `status` 改为 `approved` / `partly approved`。被否决时只改 `status: rejected`。
+
+规则：
+
+- 审批前不改 `valuation.yaml` 和 `changelog.md`。
+- 不在 CLI 之外做任何算术；需要的数字没有现成输出时，写明“待计算”并说明需要什么。
+- 分析师目标价只作外部参照，不替代自主估值。
+- `--changes` 中的每个财报数字都标明了 XBRL 标签；看起来不合理的（例如债务极小、现金突增）先用 10-Q 原文核对，再决定是否引用。
+- 利率和 VIX 的变化是证据，不自动改参数；若据此调整倍数或折现率，在提案里写明理由。
+- 同一天的第二份提案加 `-2` 后缀，旧提案不覆盖；提案文件保留作为记录。
+
+提案骨架：
+
+```markdown
+---
+ticker: <T>
+date: <YYYY-MM-DD>
+base_file_as_of: <原参数文件 as_of>
+status: proposed
+---
+
+# <T> 估值更新提案（<YYYY-MM-DD>）
+
+## 1. 本期新信息
+
+| 新信息 | 事实与来源 | 影响路径 | 模型参数变化 | 结论 |
+|---|---|---|---|---|
+
+## 2. 参数变更
+
+| 参数 | 情景 | 旧值 | 新值 | 理由 | 来源 | 类别 |
+|---|---|---|---|---|---|---|
+
+## 3. 未改动的参数及理由
+
+## 4. 重算结果（来自 CLI）
+
+| 情景 | 原每股价值 | 新每股价值 | 相对现价 |
+|---|---|---|---|
+
+价格带与隐含预期：
+
+## 5. 拟写入 changelog 的一行
+
+| 日期 | 新信息 | 影响路径 | 调整参数 | 对估值影响 | 置信度 |
+|---|---|---|---|---|---|
+
+## 6. 观察清单与失效条件的修改
+```
+
+---
+
 ## 5. 标准报告模板
 
 # {Ticker} 估值更新

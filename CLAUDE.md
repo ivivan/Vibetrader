@@ -71,6 +71,16 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   Tickers with a valuation file join the price/event update. The `scenario-valuation` skill
   (`.claude/skills/`) is the method for parameter proposals: propose YAML diffs + `changelog.md` rows, the owner
   approves, then recompute with the CLI. `Settings(dir)` has no research folder; `from_env()` does.
+- **Update workflow** (step 3, design `docs/superpowers/specs/2026-12-11-valuation-update-workflow-design.md`):
+  `python -m vibetrader.valuation <T> --changes` (briefing since the file's price date: price/band, market table,
+  filings, earnings, reported figures vs inputs with XBRL tags; `valuation/briefing.py`, `Service.changes`),
+  `--read-filing <accession>` (EDGAR complete-submission text → main document + EX-99 as text, cached in
+  `data/filings/<T>/`; `market/filing_text.py`, `Service.filing_text`), `--file <yaml>` (recompute a proposal).
+  Proposals live in `research/<T>/proposals/` and need the owner's approval before `valuation.yaml` or
+  `changelog.md` change; the skill has the steps. `config.MARKET_SERIES` (^TNX, ^IRX, ^VIX) are fetched like the
+  benchmarks but are not companies: no events, never in holdings or watchlist; evidence only, never auto-applied.
+- On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
+  Markdown docs: format `vibetrader tests ui` only.
 - **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
   short-term investments, debt, minority interest, quarterly and 12-month revenue) with form, filing and tag.
   Fallback tags: the newest period wins, the preferred tag on a tie. Fetched only for valuation tickers, after
