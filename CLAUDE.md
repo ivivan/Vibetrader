@@ -67,8 +67,10 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
 - **Valuation** (`vibetrader/valuation/`, design `docs/superpowers/specs/2026-12-09-valuation-engine-design.md`):
   `research/<TICKER>/valuation.yaml` (bear/base/bull inputs, bands, watch list, narrative) → `params.load_valuation`
   → `engine.evaluate` against the latest stored close (none → the file's price, flagged) → `report.render_report`.
-  All arithmetic is Python; narrative comes only from the file. Models A `ev_ebitda`, B `ev_sales`,
-  C `risk_adjusted_revenue`; implied expectation solves inputs that enter linearly. The owner's reports are
+  All arithmetic is Python; narrative comes only from the file. Models A `ev_ebitda`, A′ `yield_ebitda`
+  (EBITDA built from balance × yield × (1 − payout) + other income − costs, e.g. CRCL), B `ev_sales` (optional
+  `segment_*` second business at its own multiple, e.g. RKLB + Iridium), C `risk_adjusted_revenue`; implied expectation
+  solves inputs that enter linearly. The owner's reports are
   `reports/<date>-valuation.md`; generated ones are `<date>-recompute.md` (never overwrite the owner's).
   Tickers with a valuation file join the price/event update. The `scenario-valuation` skill
   (`.claude/skills/`) is the method for parameter proposals: propose YAML diffs + `changelog.md` rows, the owner
@@ -85,7 +87,8 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   Markdown docs: format `vibetrader tests ui` only.
 - **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
   short-term investments, debt, minority interest, quarterly and 12-month revenue) with form, filing and tag.
-  Fallback tags: the newest period wins, the preferred tag on a tie. Fetched only for valuation tickers, after
+  Fallback tags: the newest period wins, the preferred tag on a tie. Revenue prefers `Revenues` (the total) over contract revenue, which
+  leaves out e.g. a stablecoin issuer's reserve interest. Fetched only for valuation tickers, after
   filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, or 30 days old). Facts are
   shown beside the valuation and feed the engine's reality check (`evaluate(..., facts=)`: yearly revenue
   growth needed, share-count change vs today; warning above 40%/yr). Facts never edit the YAML.

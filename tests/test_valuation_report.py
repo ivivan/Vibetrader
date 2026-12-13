@@ -230,3 +230,32 @@ def test_segment_labels_and_columns(vf):
     assert t.loc[1, "第二业务收入"] == "$1.00B" and t.loc[1, "第二业务 EV/Sales"] == "8.0×"
     assert implied_lines(vf, r)[0].startswith("核心业务收入需 ")
     assert "核心业务收入" in render_report(vf, r)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "text"),
+    [
+        ("balance", 73.9e9, "$73.90B"),
+        ("yield_rate", 0.035, "3.50%"),
+        ("payout_share", 0.62, "62.0%"),
+        ("other_income", 0.3e9, "$300.0M"),
+        ("operating_costs", 0.58e9, "$580.0M"),
+    ],
+)
+def test_yield_inputs_format_and_labels(name, value, text):
+    from vibetrader.valuation.report import INPUT_LABELS
+
+    assert fmt_input(name, value) == text
+    assert name in INPUT_LABELS
+
+
+def test_price_in_band_gap_is_not_quoted_twice(vf):
+    from vibetrader.valuation.engine import evaluate
+
+    text = render_report(vf, evaluate(vf, 92.0, date(2026, 9, 22), date(2026, 9, 23)))
+    assert "「介于" not in text
+    assert "现价介于「需验证区间」与「牛市定价」之间" in text
+
+
+def test_yield_rate_shows_two_decimals():
+    assert fmt_input("yield_rate", 0.0325) == "3.25%"

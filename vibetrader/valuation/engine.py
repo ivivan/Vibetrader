@@ -101,8 +101,9 @@ def _input_checks(vf: ValuationFile, checks: list[Check]) -> None:
             checks.append(Check("error", f"{name}: discount_rate must be above -100%"))
         if inputs.get("years", 0) < 0:
             checks.append(Check("error", f"{name}: years must be >= 0"))
-        if "success_rate" in inputs and not 0 <= inputs["success_rate"] <= 1:
-            checks.append(Check("error", f"{name}: success_rate must be between 0% and 100%"))
+        for share in ("success_rate", "payout_share"):
+            if share in inputs and not 0 <= inputs[share] <= 1:
+                checks.append(Check("error", f"{name}: {share} must be between 0% and 100%"))
         if inputs.get("net_debt", 0) < 0:
             checks.append(Check("info", f"{name}: net_debt < 0 means net cash, which adds to equity value"))
 

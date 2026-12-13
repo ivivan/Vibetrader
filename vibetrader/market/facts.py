@@ -28,7 +28,8 @@ INSTANT = {
     ],
     "minority_interest": [["MinorityInterest"]],
 }
-REVENUE_TAGS = ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues"]
+# "Revenues" is the total line; contract revenue leaves out e.g. interest earned on reserves, so the total wins a tie
+REVENUE_TAGS = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"]
 QUARTER_DAYS = range(80, 101)
 YEAR_DAYS = range(350, 381)
 

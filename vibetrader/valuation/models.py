@@ -1,4 +1,4 @@
-"""The three valuation models from the scenario-valuation skill. All money in USD, per-share output."""
+"""The valuation models from the scenario-valuation skill. All money in USD, per-share output."""
 
 from __future__ import annotations
 
@@ -21,6 +21,11 @@ def _discount(i: dict[str, float]) -> float:
     return (1 + i["discount_rate"]) ** i["years"]
 
 
+def _yield_ebitda(i: dict[str, float]) -> float:
+    """EBITDA = balance × yield × (1 − share paid to distributors) + other income − operating costs."""
+    return i["balance"] * i["yield_rate"] * (1 - i["payout_share"]) + i["other_income"] - i["operating_costs"]
+
+
 MODELS: dict[str, ModelSpec] = {
     "ev_ebitda": ModelSpec(
         "ev_ebitda",
@@ -30,6 +35,25 @@ MODELS: dict[str, ModelSpec] = {
         lambda i: i["ebitda"] * i["ev_ebitda"] - i["net_debt"],
         ("ebitda", "ev_ebitda"),
         ("ebitda", "ev_ebitda"),
+    ),
+    # model A built from its drivers, for income earned on a balance (e.g. a stablecoin issuer's reserves)
+    "yield_ebitda": ModelSpec(
+        "yield_ebitda",
+        "收益率驱动 EV/EBITDA",
+        (
+            "balance",
+            "yield_rate",
+            "payout_share",
+            "other_income",
+            "operating_costs",
+            "ev_ebitda",
+            "net_debt",
+            "diluted_shares",
+        ),
+        {"discount_rate": 0.0, "years": 0.0},
+        lambda i: _yield_ebitda(i) * i["ev_ebitda"] / _discount(i) - i["net_debt"],
+        ("balance", "yield_rate"),
+        ("balance", "yield_rate", "ev_ebitda"),
     ),
     "ev_sales": ModelSpec(
         "ev_sales",

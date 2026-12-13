@@ -193,3 +193,18 @@ def test_no_growth_when_target_year_is_within_a_year(vf):
     r = evaluate(vf, 72.0, TODAY, TODAY, facts=facts)
     assert r.growth == {}
     assert not any("a year" in m for m in _levels(r, "warning"))
+
+
+def test_payout_share_must_be_a_share(tmp_path):
+    case = (
+        "{balance: 70B, yield_rate: 3.5%, payout_share: P, other_income: 0.3B, operating_costs: 0.6B,"
+        " ev_ebitda: 15, net_debt: -2B, diluted_shares: 270M}"
+    )
+    f = tmp_path / "valuation.yaml"
+    f.write_text(
+        "ticker: CRCL\nas_of: 2026-12-12\nmodel: yield_ebitda\nscenarios:\n"
+        f"  bear: {case.replace('P', '120%')}\n  base: {case.replace('P', '60%')}\n  bull: {case.replace('P', '55%')}\n",
+        encoding="utf-8",
+    )
+    r = evaluate(load_valuation(f), 44.0, date(2026, 12, 11), date(2026, 12, 12))
+    assert any("payout_share must be between 0% and 100%" in m for m in _levels(r, "error"))

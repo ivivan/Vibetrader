@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-MODEL_NAMES = ("ev_ebitda", "ev_sales", "risk_adjusted_revenue")
+MODEL_NAMES = ("ev_ebitda", "yield_ebitda", "ev_sales", "risk_adjusted_revenue")
 SCENARIOS = ("bear", "base", "bull")
 KINDS = ("fact", "guidance", "consensus", "assumption")
 

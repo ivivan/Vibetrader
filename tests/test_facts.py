@@ -127,3 +127,14 @@ def test_debt_takes_larger_group_on_same_date():
 def test_debt_tag_lists_only_used_tags():
     f = facts_by_item(parse_company_facts("RKLB", _debt_doc(LongTermDebtNoncurrent=80)))["debt"]
     assert f.value == 80 and f.tag == "LongTermDebtNoncurrent"
+
+
+def test_total_revenues_preferred_over_contract_revenue_on_same_period():
+    # e.g. a stablecoin issuer: reserve interest is outside "contract revenue", "Revenues" is the total
+    doc = copy.deepcopy(DOC)
+    contract = doc["facts"]["us-gaap"]["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    doc["facts"]["us-gaap"]["Revenues"] = {"units": {"USD": [{**r, "val": r["val"] * 4} for r in contract]}}
+    f = facts_by_item(parse_company_facts("CRCL", doc))
+    assert f["revenue_quarter"].value == 4 * 234e6 and f["revenue_quarter"].tag == "Revenues"
+    assert f["revenue_ttm"].value == pytest.approx(4 * (602e6 + 434e6 - 267e6))
+    assert f["revenue_ttm"].tag == "Revenues"

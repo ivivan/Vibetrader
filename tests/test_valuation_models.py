@@ -118,3 +118,33 @@ def test_implied_with_segment_solves_core_inputs():
     }
     got = implied("ev_sales", base, 50.0)  # 50B equity: core must supply 42B
     assert got["revenue"] == pytest.approx(2.8e9) and got["ev_sales"] == pytest.approx(21.0)
+
+
+YIELD_BASE = {
+    "balance": 100e9,  # e.g. average stablecoin in circulation
+    "yield_rate": 0.03,
+    "payout_share": 0.6,
+    "other_income": 0.2e9,
+    "operating_costs": 0.6e9,
+    "ev_ebitda": 20,
+    "net_debt": -2e9,
+    "diluted_shares": 250e6,
+}
+
+
+def test_yield_ebitda_builds_ebitda_from_drivers():
+    # EBITDA = 100B × 3% × (1 − 60%) + 0.2B − 0.6B = 0.8B; EV 16B; equity 16B + 2B net cash
+    assert value_per_share("yield_ebitda", YIELD_BASE) == pytest.approx(18e9 / 250e6)
+    discounted = value_per_share("yield_ebitda", {**YIELD_BASE, "discount_rate": 0.25, "years": 1})
+    assert discounted == pytest.approx((16e9 / 1.25 + 2e9) / 250e6)
+
+
+def test_implied_yield_ebitda_solves_balance_and_rate():
+    out = implied("yield_ebitda", YIELD_BASE, 72.0)  # value is exactly 72 → inputs unchanged
+    assert list(out) == ["balance", "yield_rate", "ev_ebitda"]
+    assert out["balance"] == pytest.approx(100e9)
+    assert out["yield_rate"] == pytest.approx(0.03)
+    out = implied("yield_ebitda", YIELD_BASE, 100.0)
+    check = value_per_share("yield_ebitda", {**YIELD_BASE, "balance": out["balance"]})
+    assert check == pytest.approx(100.0)
+    assert MODELS["yield_ebitda"].default_sensitivity == ("balance", "yield_rate")

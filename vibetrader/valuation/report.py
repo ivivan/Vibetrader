@@ -26,8 +26,22 @@ INPUT_LABELS = {
     "success_rate": "成功率",
     "segment_revenue": "第二业务收入",
     "segment_ev_sales": "第二业务 EV/Sales",
+    "balance": "平均存量",
+    "yield_rate": "储备收益率",
+    "payout_share": "分给渠道的比例",
+    "other_income": "其他收入",
+    "operating_costs": "运营成本",
 }
-_MONEY = {"revenue", "ebitda", "net_debt", "remaining_cash", "segment_revenue"}
+_MONEY = {
+    "revenue",
+    "ebitda",
+    "net_debt",
+    "remaining_cash",
+    "segment_revenue",
+    "balance",
+    "other_income",
+    "operating_costs",
+}
 _MULTIPLE = {"ev_sales", "ev_ebitda", "segment_ev_sales"}
 CORE_LABELS = {
     "revenue": "核心业务收入",
@@ -46,7 +60,7 @@ def input_label(vf: ValuationFile | None, name: str) -> str:
     return INPUT_LABELS.get(name, name)
 
 
-_RATE = {"discount_rate", "success_rate"}
+_RATE = {"discount_rate", "success_rate", "yield_rate", "payout_share"}
 CHECK_MARK = {"error": "❌", "warning": "⚠", "info": "ℹ"}
 DISCLAIMER = (
     "本报告为情景化研究框架，不构成投资建议。高波动、早期商业化和高杠杆/高稀释标的应特别重视仓位、流动性、"
@@ -68,11 +82,18 @@ def fmt_input(name: str, value: float) -> str:
         return _money(value)
     if name in _MULTIPLE:
         return f"{value:.1f}×"
+    if name == "yield_rate":  # quarter-point moves matter
+        return f"{value:.2%}"
     if name in _RATE:
         return f"{value:.1%}"
     if name == "diluted_shares":
         return f"{value / 1e9:.2f}B" if value >= 1e9 else f"{value / 1e6:.0f}M"
     return f"{value:g}"
+
+
+def _in_band(band: str) -> str:
+    """ "位于「X」"; a price between, below or above bands already reads as a phrase (介于「A」与「B」之间)."""
+    return band if band.startswith(("介于", "低于", "高于")) else f"位于「{band}」"
 
 
 def _price(v: float) -> str:
@@ -375,7 +396,7 @@ def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, F
         closest = SCENARIO_LABELS.get(result.closest, "—")
         out += [
             "",
-            f"现价位于「{result.band}」，最接近{closest}情景（{_price(result.value(result.closest))}）。",
+            f"现价{_in_band(result.band)}，最接近{closest}情景（{_price(result.value(result.closest))}）。",
         ]
 
     out += ["", "## 2. 投资命题", ""]
@@ -423,7 +444,7 @@ def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, F
     out += ["", "## 6. 价格带与市场隐含预期", ""]
     out += [f"- {_band_text(b)}：{b.label}" for b in result.bands]
     if result.price is not None:
-        out += ["", f"当前价格 {_price(result.price)} 位于「{result.band}」。"]
+        out += ["", f"当前价格 {_price(result.price)} {_in_band(result.band)}。"]
         needs = implied_lines(vf, result)
         if needs:
             out.append("在其他基准参数不变时，现价要求：" + "；或 ".join(needs) + "。")
