@@ -216,3 +216,17 @@ def test_changelog_table_newest_first():
     assert t.columns.tolist() == ["日期", "新信息", "置信度"]
     assert t["日期"].tolist() == ["2026-12-11", "2026-09-23"]
     assert changelog_table("") is None and changelog_table("no table here") is None
+
+
+def test_segment_labels_and_columns(vf):
+    from vibetrader.valuation.report import implied_lines, scenario_table
+
+    for s in ("bear", "base", "bull"):
+        vf.scenarios[s]["segment_revenue"] = replace(vf.scenarios[s]["revenue"], value=1.0e9)
+        vf.scenarios[s]["segment_ev_sales"] = replace(vf.scenarios[s]["ev_sales"], value=8.0)
+    r = evaluate(vf, 72.0, DAY, DAY)
+    t = scenario_table(vf, r)
+    assert {"核心业务收入", "第二业务收入", "第二业务 EV/Sales"} <= set(t.columns)
+    assert t.loc[1, "第二业务收入"] == "$1.00B" and t.loc[1, "第二业务 EV/Sales"] == "8.0×"
+    assert implied_lines(vf, r)[0].startswith("核心业务收入需 ")
+    assert "核心业务收入" in render_report(vf, r)

@@ -460,7 +460,7 @@ class Service:
             scenario_table(vf, result),
             changelog,
             implied_lines(vf, result),
-            sensitivity_table(result),
+            sensitivity_table(result, vf),
             facts_table(facts) if facts else None,
             reality_lines(vf, result),
             facts,

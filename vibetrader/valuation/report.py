@@ -24,9 +24,28 @@ INPUT_LABELS = {
     "discount_rate": "折现率",
     "years": "年数",
     "success_rate": "成功率",
+    "segment_revenue": "第二业务收入",
+    "segment_ev_sales": "第二业务 EV/Sales",
 }
-_MONEY = {"revenue", "ebitda", "net_debt", "remaining_cash"}
-_MULTIPLE = {"ev_sales", "ev_ebitda"}
+_MONEY = {"revenue", "ebitda", "net_debt", "remaining_cash", "segment_revenue"}
+_MULTIPLE = {"ev_sales", "ev_ebitda", "segment_ev_sales"}
+CORE_LABELS = {
+    "revenue": "核心业务收入",
+    "ev_sales": "核心 EV/Sales",
+}  # when a second segment is valued separately
+
+
+def has_segment(vf: ValuationFile) -> bool:
+    return any("segment_revenue" in vf.scenarios[s] for s in SCENARIOS)
+
+
+def input_label(vf: ValuationFile | None, name: str) -> str:
+    """Plain label of an input; revenue and the multiple read as the core business when a segment is split off."""
+    if vf is not None and has_segment(vf) and name in CORE_LABELS:
+        return CORE_LABELS[name]
+    return INPUT_LABELS.get(name, name)
+
+
 _RATE = {"discount_rate", "success_rate"}
 CHECK_MARK = {"error": "❌", "warning": "⚠", "info": "ℹ"}
 DISCLAIMER = (
@@ -80,7 +99,7 @@ def scenario_table(vf: ValuationFile, result: ValuationResult) -> pd.DataFrame:
     for _, r in result.scenarios.iterrows():
         inputs = vf.inputs(r["scenario"])
         row = {"情景": SCENARIO_LABELS[r["scenario"]]}
-        row |= {INPUT_LABELS.get(c, c): fmt_input(c, inputs[c]) if c in inputs else "—" for c in cols}
+        row |= {input_label(vf, c): fmt_input(c, inputs[c]) if c in inputs else "—" for c in cols}
         row |= {"每股价值": _price(r["value"]), "相对现价": _pct(r["upside"])}
         if result.weighted is not None:
             row["概率"] = f"{r['probability']:.0%}"
@@ -94,7 +113,7 @@ def _markdown_table(df: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
-def sensitivity_table(result: ValuationResult) -> pd.DataFrame | None:
+def sensitivity_table(result: ValuationResult, vf: ValuationFile | None = None) -> pd.DataFrame | None:
     """Base-case value per share over the two sensitivity inputs, formatted; first column = row input."""
     if result.sensitivity is None:
         return None
@@ -103,7 +122,7 @@ def sensitivity_table(result: ValuationResult) -> pd.DataFrame | None:
     return pd.DataFrame(
         [[fmt_input(row, r), *(_price(v) for v in grid.loc[r])] for r in grid.index],
         columns=[
-            f"{INPUT_LABELS.get(row, row)} ↓ · {INPUT_LABELS.get(col, col)} →",
+            f"{input_label(vf, row)} ↓ · {input_label(vf, col)} →",
             *(fmt_input(col, c) for c in grid.columns),
         ],
     )
@@ -133,7 +152,7 @@ def implied_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
     for k, v in result.implied.items():
         points = {s: vf.inputs(s)[k] for s in SCENARIOS if k in vf.inputs(s)}
         shown = " · ".join(f"{SCENARIO_LABELS[s]} {fmt_input(k, x)}" for s, x in points.items())
-        name = INPUT_LABELS.get(k, k)
+        name = input_label(vf, k)
         gap = " " if name[-1].isascii() else ""  # "EV/Sales 需", "目标年度收入需"
         out.append(f"{name}{gap}需 {fmt_input(k, v)}：{shown} → {_position(v, points)}")
     return out
@@ -397,7 +416,7 @@ def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, F
     reality = reality_lines(vf, result)
     if reality:
         out += ["", "现实检验（与最新财报对比）："] + [f"- {line}" for line in reality]
-    table = sensitivity_table(result)
+    table = sensitivity_table(result, vf)
     if table is not None:
         out += ["", "敏感性（基准情景，每股价值）：", "", _markdown_table(table)]
 

@@ -87,3 +87,34 @@ def test_spec_fields():
     assert spec.required == ("revenue", "ev_sales", "net_debt", "diluted_shares")
     assert spec.default_sensitivity == ("revenue", "ev_sales")
     assert spec.solve == ("revenue", "ev_sales")
+
+
+def test_ev_sales_second_segment_has_its_own_multiple():
+    # core 2.0B × 15 + segment 1.0B × 8 = 38B EV, discounted one year at 10%, minus 1B net debt, over 1B shares
+    i = {
+        "revenue": 2.0e9,
+        "ev_sales": 15,
+        "segment_revenue": 1.0e9,
+        "segment_ev_sales": 8,
+        "discount_rate": 0.10,
+        "years": 1,
+        "net_debt": 1.0e9,
+        "diluted_shares": 1.0e9,
+    }
+    assert value_per_share("ev_sales", i) == pytest.approx(38 / 1.1 - 1, abs=1e-9)
+    assert value_per_share("ev_sales", RKLB["base"]) == pytest.approx(
+        45.71, abs=0.005
+    )  # segment defaults to 0
+
+
+def test_implied_with_segment_solves_core_inputs():
+    base = {
+        "revenue": 2.0e9,
+        "ev_sales": 15,
+        "segment_revenue": 1.0e9,
+        "segment_ev_sales": 8,
+        "net_debt": 0.0,
+        "diluted_shares": 1.0e9,
+    }
+    got = implied("ev_sales", base, 50.0)  # 50B equity: core must supply 42B
+    assert got["revenue"] == pytest.approx(2.8e9) and got["ev_sales"] == pytest.approx(21.0)

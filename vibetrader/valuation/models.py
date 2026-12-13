@@ -35,8 +35,12 @@ MODELS: dict[str, ModelSpec] = {
         "ev_sales",
         "远期 EV/Sales",
         ("revenue", "ev_sales", "net_debt", "diluted_shares"),
-        {"discount_rate": 0.0, "years": 0.0},
-        lambda i: i["revenue"] * i["ev_sales"] / _discount(i) - i["net_debt"],
+        # segment_*: an optional second business valued at its own multiple (e.g. an acquired, slower-growing one)
+        {"segment_revenue": 0.0, "segment_ev_sales": 0.0, "discount_rate": 0.0, "years": 0.0},
+        lambda i: (
+            (i["revenue"] * i["ev_sales"] + i["segment_revenue"] * i["segment_ev_sales"]) / _discount(i)
+            - i["net_debt"]
+        ),
         ("revenue", "ev_sales"),
         ("revenue", "ev_sales"),
     ),
