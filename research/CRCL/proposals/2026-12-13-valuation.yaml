@@ -1,0 +1,72 @@
+# CRCL valuation parameters (first version, proposal). Numbers recomputed by: python -m vibetrader.valuation CRCL
+# Proposal 2026-12-13, see proposals/2026-12-13-proposal.md. Not yet approved.
+ticker: CRCL
+as_of: 2026-12-13
+model: yield_ebitda
+target_year: 2027
+price: {value: 44.08, kind: fact, source: "12/11 close (Yahoo, local store)", date: 2026-12-11}
+
+# EBITDA = average USDC × reserve yield × (1 − share paid to distributors) + other income − operating costs.
+# Operating costs include stock-based pay (~$0.20B/yr), which Circle's "adjusted EBITDA" leaves out,
+# so share counts carry no extra SBC dilution. A forward multiple on next-year EBITDA is a value today: no discount.
+scenarios:
+  bear:
+    balance: {value: 65B, kind: assumption, source: "2027 average USDC −11% vs Q3-26 average 73.3B; share loss to rivals and yield-bearing tokens"}
+    yield_rate: {value: 3.25%, kind: assumption, source: "Fed cuts sooner than priced; Q3-26 reserve return 3.5% at 3-month bill avg 3.78%"}
+    payout_share: {value: 64%, kind: assumption, source: "distribution costs / reserve income 62% (Q3 and 9M 2026); more paid to new distributors"}
+    other_income: {value: 0.12B, kind: assumption, source: "other revenue ex-ARC presale ~0.13B/yr (9M 2026), no growth"}
+    operating_costs: {value: 0.72B, kind: assumption, source: "FY26 adjusted opex guide 0.57–0.585B + SBC ~0.20B, trimmed after cuts"}
+    ev_ebitda: 10
+    net_debt: {value: -1.5B, kind: assumption, source: "corporate cash 1.70B + investments 0.12B (10-Q 9/30), ~0.3B held for regulatory capital (MiCA)"}
+    diluted_shares: {value: 285M, kind: assumption, source: "Q3 diluted 268M + Tazapay ~9M ($400M stock at ~$44) + more Tazapay shares at a lower price"}
+  base:
+    balance: {value: 80B, kind: assumption, source: "2027 average USDC +9% vs Q3-26 average; well below the company's 40%/yr through-cycle target"}
+    yield_rate: {value: 3.9%, kind: assumption, source: "3-month bill 4.24% (12/10) less the Q3 gap (reserve return 0.28 pts below the bill); hikes then cuts priced for 2027"}
+    payout_share: {value: 62%, kind: assumption, source: "distribution costs / reserve income 2026 to date"}
+    other_income: {value: 0.18B, kind: assumption, source: "payments network (CPN), Arc fees, Tazapay from 2027"}
+    operating_costs: {value: 0.85B, kind: assumption, source: "adjusted opex ~0.65B (FY26 guide +12%) + SBC ~0.20B"}
+    ev_ebitda: 15
+    net_debt: {value: -1.82B, kind: assumption, source: "corporate cash 1.70B + investments 0.12B (10-Q 9/30); no debt"}
+    diluted_shares: {value: 277M, kind: assumption, source: "Q3 diluted 268M + Tazapay ~9M"}
+  bull:
+    balance: {value: 100B, kind: assumption, source: "2027 average USDC +36%: payments adoption (Visa, Binance, Samsung) toward the 40%/yr target"}
+    yield_rate: {value: 4.3%, kind: assumption, source: "rates stay near today's 3-month bill (4.24%) through 2027"}
+    payout_share: {value: 60%, kind: assumption, source: "more USDC held on Circle's own platform (18% of circulation in Q3, +4.6 pts y/y)"}
+    other_income: {value: 0.30B, kind: assumption, source: "CPN + Arc + Tazapay scale; excludes one-off ARC token sales"}
+    operating_costs: {value: 0.90B, kind: assumption, source: "faster spending on Arc, CPN, marketing; SBC ~0.20B included"}
+    ev_ebitda: 22
+    net_debt: {value: -2.84B, kind: assumption, source: "base net cash + 1.02B cash backing Circle's own corporate-held stablecoins"}
+    diluted_shares: {value: 275M, kind: assumption, source: "Q3 diluted 268M + Tazapay at a higher share price"}
+
+probabilities: {bear: 30%, base: 50%, bull: 20%}
+
+bands:
+  - {high: 15, label: 明显悲观}
+  - {low: 20, high: 40, label: 基准区间}
+  - {low: 45, high: 65, label: 需验证区间}
+  - {low: 70, high: 100, label: 牛市定价}
+  - {low: 120, label: 全面成功}
+
+sensitivity: [balance, yield_rate]
+
+watch:
+  - USDC 流通量（Circle 透明度页面每周公布）：2027 年均能否回到 $800 亿以上
+  - 储备收益率与 3 个月美债收益率：美联储 2027 年先加后降的路径
+  - 分销成本 / 储备收入（当前约 62%）：Coinbase、Binance 等渠道条款变化
+  - 其他收入（不含 ARC 代币一次性收入）能否增长：CPN 支付网络、Arc、Tazapay（预计 2027 交割）
+  - 调整后运营费用 2027 指引与股权激励费用
+
+invalidation:
+  - USDC 流通量跌破 $600 亿并持续一个季度
+  - 监管允许交易平台向稳定币持有人支付收益，导致渠道分成大幅上升
+  - Coinbase 合作协议重谈，Circle 保留的比例明显下降
+
+notes:
+  conclusion: Circle 的利润几乎全部来自 USDC 储备利息，扣掉分给渠道的约 62% 和成本后，利润对 USDC 规模和利率非常敏感。现价介于基准与牛市之间、更接近基准，要求 USDC 恢复增长或利率维持高位。
+  thesis: 利润 ≈ USDC 存量 × 短端收益率 × 公司保留比例 − 运营成本
+  rating: hold
+
+narratives:
+  bear: USDC 被竞争对手和带收益代币侵蚀、2027 年均降至 $650 亿；美联储提前降息；渠道分成上升；利润接近盈亏平衡，只剩净现金支撑。
+  base: USDC 小幅恢复增长（年均 $800 亿）；利率大致维持；渠道分成不变；支付网络与 Arc 带来少量新收入。
+  bull: 支付场景放量，USDC 年均 $1,000 亿；利率维持高位；自有平台占比上升降低分成；其他收入达到 $3 亿。
