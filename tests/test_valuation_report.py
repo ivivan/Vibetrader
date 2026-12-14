@@ -259,3 +259,12 @@ def test_price_in_band_gap_is_not_quoted_twice(vf):
 
 def test_yield_rate_shows_two_decimals():
     assert fmt_input("yield_rate", 0.0325) == "3.25%"
+
+
+def test_facts_table_shows_cash_flow_items():
+    from vibetrader.valuation.report import facts_table
+
+    t = facts_table(_sample_facts()).set_index("项目")
+    assert t.loc["近12个月经营现金流", "数值"] == "-$230.0M"
+    assert t.loc["近12个月资本开支", "数值"] == "$120.0M"
+    assert t.loc["近12个月股权激励", "数值"] == "$60.0M"

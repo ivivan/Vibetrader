@@ -30,6 +30,12 @@ INSTANT = {
 }
 # "Revenues" is the total line; contract revenue leaves out e.g. interest earned on reserves, so the total wins a tie
 REVENUE_TAGS = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"]
+# 12-month cash-flow items (for the valuation's cash-flow check)
+CASH_FLOW_TTM = {
+    "operating_cash_flow_ttm": "NetCashProvidedByUsedInOperatingActivities",
+    "capex_ttm": "PaymentsToAcquirePropertyPlantAndEquipment",
+    "sbc_ttm": "ShareBasedCompensation",
+}
 QUARTER_DAYS = range(80, 101)
 YEAR_DAYS = range(350, 381)
 
@@ -122,7 +128,7 @@ def _latest_quarter(doc: dict, ticker: str, cik: int, item: str, tag: str, unit:
     return _fact(ticker, cik, item, r["val"], r, tag, start=True)
 
 
-def _ttm(doc: dict, ticker: str, cik: int, tag: str) -> Fact | None:
+def _ttm(doc: dict, ticker: str, cik: int, tag: str, item: str = "revenue_ttm") -> Fact | None:
     """Last 12 months = latest fiscal year + this year to date − the same span a year earlier."""
     rows = [r for r in _rows(doc, "us-gaap", tag, "USD") if r.get("start")]
     annual = [r for r in rows if _days(r) in YEAR_DAYS]
@@ -140,8 +146,8 @@ def _ttm(doc: dict, ticker: str, cik: int, tag: str) -> Fact | None:
             if abs((_day(r["start"]) - fy_start).days) <= 7 and abs((_day(r["end"]) - target).days) <= 7
         ]
         if prior:
-            return _fact(ticker, cik, "revenue_ttm", fy["val"] + cur["val"] - prior[0]["val"], cur, tag)
-    return _fact(ticker, cik, "revenue_ttm", fy["val"], fy, tag)
+            return _fact(ticker, cik, item, fy["val"] + cur["val"] - prior[0]["val"], cur, tag)
+    return _fact(ticker, cik, item, fy["val"], fy, tag)
 
 
 def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
@@ -159,6 +165,7 @@ def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
         _newest(_latest_quarter(doc, ticker, cik, "revenue_quarter", t, "USD") for t in REVENUE_TAGS)
     )
     found.append(_newest(_ttm(doc, ticker, cik, t) for t in REVENUE_TAGS))
+    found += [_ttm(doc, ticker, cik, tag, item) for item, tag in CASH_FLOW_TTM.items()]
     return [f for f in found if f is not None]
 
 

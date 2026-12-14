@@ -261,6 +261,9 @@ def _frontmatter(vf: ValuationFile, result: ValuationResult) -> str:
 FACT_LABELS = {
     "revenue_ttm": ("近12个月收入", "最近 12 个月的销售额"),
     "revenue_quarter": ("最近一季收入", "最近一个季度的销售额"),
+    "operating_cash_flow_ttm": ("近12个月经营现金流", "经营活动带来的现金（负数为流出）"),
+    "capex_ttm": ("近12个月资本开支", "购买厂房设备等的支出"),
+    "sbc_ttm": ("近12个月股权激励", "以股票支付的员工报酬，是股东的真实成本"),
     "cash": ("现金", "账上的现金及等价物"),
     "short_term_investments": ("短期投资", "一年内可变现的投资"),
     "debt": ("债务", "借款与债券（不含租赁）"),

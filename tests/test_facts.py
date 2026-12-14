@@ -26,6 +26,9 @@ def test_items_found(facts):
         "debt",
         "revenue_quarter",
         "revenue_ttm",
+        "operating_cash_flow_ttm",
+        "capex_ttm",
+        "sbc_ttm",
     }
     assert all(f.ticker == "RKLB" and f.cik == 1819994 for f in facts.values())
 
@@ -138,3 +141,11 @@ def test_total_revenues_preferred_over_contract_revenue_on_same_period():
     assert f["revenue_quarter"].value == 4 * 234e6 and f["revenue_quarter"].tag == "Revenues"
     assert f["revenue_ttm"].value == pytest.approx(4 * (602e6 + 434e6 - 267e6))
     assert f["revenue_ttm"].tag == "Revenues"
+
+
+def test_cash_flow_items_ttm(facts):
+    assert facts["operating_cash_flow_ttm"].value == pytest.approx(-200e6 - 120e6 + 90e6)
+    assert facts["capex_ttm"].value == pytest.approx(100e6 + 60e6 - 40e6)
+    assert facts["sbc_ttm"].value == pytest.approx(50e6 + 30e6 - 20e6)
+    assert facts["capex_ttm"].tag == "PaymentsToAcquirePropertyPlantAndEquipment"
+    assert facts["sbc_ttm"].period_end == date(2026, 6, 30)
