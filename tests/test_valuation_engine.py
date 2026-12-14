@@ -262,7 +262,7 @@ def test_cash_check_uses_file_rate(tmp_path):
     r = evaluate(_with_rate(tmp_path, "12%"), 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=4.93)
     c = r.cash["base"]
     assert c.rate == pytest.approx(0.12) and not c.rate_is_default
-    assert c.margin == pytest.approx(required_margin(3.4e9 * 10, 3.4e9, r.growth["base"], 0.12))
+    assert c.margin == pytest.approx(required_margin(3.4e9 * 10, 3.4e9, min(r.growth["base"], 0.40), 0.12))
     assert r.cash_note is None and r.tnx == 4.93
 
 
@@ -309,3 +309,23 @@ def test_cash_check_fcf_now_and_high_margin_warning(vf):
     r = evaluate(vf, 72.0, TODAY, TODAY, facts=facts, tnx=4.93)
     assert r.fcf_now == (pytest.approx(0.3 / 4.9), date(2026, 6, 30))
     assert any("free-cash-flow margin" in m and "bull" in m for m in _levels(r, "warning"))
+
+
+def test_cash_check_caps_starting_growth(tmp_path):
+    from vibetrader.valuation.cashcheck import MAX_START_GROWTH, required_margin
+
+    r = evaluate(_with_rate(tmp_path, "12%"), 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=4.93)
+    assert r.growth["bull"] > MAX_START_GROWTH == 0.40
+    assert r.cash["bull"].margin == pytest.approx(required_margin(5.0e9 * 14, 5.0e9, 0.40, 0.12))
+    assert r.cash["bull"].margin > r.cash["base"].margin  # a richer multiple must not look easier to justify
+
+
+def test_fcf_note_missing_or_mismatched(vf):
+    assert evaluate(vf, 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=4.93).fcf_note == "missing"
+    facts = {
+        **REVENUE_NOW,
+        "operating_cash_flow_ttm": _fact("operating_cash_flow_ttm", 1e8),
+        "capex_ttm": _fact("capex_ttm", 1e7, date(2025, 12, 31)),
+        "sbc_ttm": _fact("sbc_ttm", 1e7),
+    }
+    assert evaluate(vf, 72.0, TODAY, TODAY, facts=facts, tnx=4.93).fcf_note == "period"

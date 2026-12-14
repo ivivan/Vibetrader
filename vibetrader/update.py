@@ -167,10 +167,13 @@ PERIODIC_FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
 
 
 def _facts_due(store: PriceStore, ticker: str, now: datetime) -> bool:
-    """Never fetched, a 10-Q/10-K filed since the last fetch, or the last fetch is a month old."""
+    """Never fetched, a 10-Q/10-K filed since the last fetch, the last fetch is a month old, or no cash-flow items."""
     last = store.last_ok_fetch(f"{ticker} facts")
     if last is None or now - last > timedelta(days=FACTS_REFRESH_DAYS):
         return True
+    items = {f.item for f in store.get_facts(ticker)}
+    if "revenue_ttm" in items and "operating_cash_flow_ttm" not in items:
+        return True  # fetched before the cash-flow items existed
     filings = store.get_filings([ticker])
     periodic = filings[filings["form"].isin(PERIODIC_FORMS)] if not filings.empty else filings
     return not periodic.empty and max(periodic["filed"]) >= last.date()

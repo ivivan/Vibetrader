@@ -11,8 +11,10 @@ import pandas as pd
 from vibetrader.models import Fact
 from vibetrader.valuation.cashcheck import (
     DEFAULT_PREMIUM,
+    FCF_ITEMS,
     HIGH_MARGIN,
     LONG_RUN_GROWTH,
+    MAX_START_GROWTH,
     fcf_margin_now,
     required_margin,
 )
@@ -70,6 +72,9 @@ class ValuationResult:
     cash: dict[str, CashCheck] = field(default_factory=dict)
     cash_note: str | None = None
     fcf_now: tuple[float, date] | None = None  # today's free-cash-flow margin (12 months) and its period end
+    fcf_note: str | None = (
+        None  # why fcf_now is missing: "missing" (items not stored) | "period" (dates differ)
+    )
     tnx: float | None = None  # 10-year Treasury yield in percent, as passed in (for the default-rate label)
 
     def value(self, scenario: str) -> float:
@@ -201,6 +206,12 @@ def _reality(vf: ValuationFile, facts: dict[str, Fact], checks: list[Check]):
     return growth, shares, revenue, outstanding
 
 
+def _fcf_note(facts: dict[str, Fact]) -> str | None:
+    if fcf_margin_now(facts) is not None:
+        return None
+    return "missing" if any(item not in facts for item in FCF_ITEMS) else "period"
+
+
 def _cash_check(
     vf: ValuationFile,
     growth: dict[str, float],
@@ -226,7 +237,8 @@ def _cash_check(
                 continue
             rate, default = tnx / 100 + DEFAULT_PREMIUM, True
         value = i["revenue"] * i["ev_sales"] + i.get("segment_revenue", 0.0) * i.get("segment_ev_sales", 0.0)
-        margin = required_margin(value, i["revenue"], growth[s], rate, i.get("segment_revenue", 0.0))
+        start = min(growth[s], MAX_START_GROWTH)
+        margin = required_margin(value, i["revenue"], start, rate, i.get("segment_revenue", 0.0))
         out[s] = CashCheck(margin, rate, default)
     if not out:
         return {}, "rate" if tnx is None else "too_close"
@@ -339,5 +351,6 @@ def evaluate(
         cash=cash,
         cash_note=cash_note,
         fcf_now=fcf_margin_now(facts or {}),
+        fcf_note=_fcf_note(facts or {}),
         tnx=tnx,
     )

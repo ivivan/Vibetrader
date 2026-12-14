@@ -276,3 +276,20 @@ def test_market_series_tracked_like_benchmarks():
     default = TODAY - timedelta(days=HISTORY_DAYS)
     for s in ("^TNX", "^IRX", "^VIX"):
         assert starts[s] == starts["SPY"] == default
+
+
+def test_facts_due_when_revenue_stored_without_cash_flow(store):
+    """Stores fetched before the cash-flow items existed refetch on the next update, not a month later."""
+    from vibetrader.market.events import FakeEvents
+    from vibetrader.models import Fact
+    from vibetrader.update import run_facts_update
+
+    rev = Fact("RKLB", 1, "revenue_ttm", 9e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "Revenues")
+    ocf = Fact(
+        "RKLB", 1, "operating_cash_flow_ttm", -1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T"
+    )
+    old = FakeEvents(facts={"RKLB": [rev]})
+    run_facts_update(old, store, ["RKLB"], NOW)
+    new = FakeEvents(facts={"RKLB": [rev, ocf]})
+    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=1)).results[0].ok
+    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []

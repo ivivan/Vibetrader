@@ -398,7 +398,7 @@ CASH_SKIP = {
 def cash_method_line(vf: ValuationFile) -> str:
     return (
         f"做法：把情景价值看作 {vf.target_year - 1} 年底的企业价值，倒推公司从 {vf.target_year} 年起需要长期保持的"
-        "自由现金流率；增长从情景增速逐年降到 3%（10 年）。"
+        "自由现金流率；增长从情景增速（最高按 40%）逐年降到 3%（10 年）。"
     )
 
 
@@ -420,6 +420,10 @@ def cash_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
     if result.fcf_now is not None:
         margin, end = result.fcf_now
         lines.append(f"目前：{margin:.0%}（近 12 个月，截至 {end}；经营现金流 − 资本开支 − 股权激励）")
+    elif result.fcf_note == "missing":
+        lines.append("目前：还没有现金流数据（运行 python -m vibetrader.update）。")
+    elif result.fcf_note == "period":
+        lines.append("目前：现金流数据与收入不是同一期，暂不显示。")
     return lines
 
 

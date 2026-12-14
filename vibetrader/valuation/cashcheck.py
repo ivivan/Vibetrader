@@ -13,8 +13,11 @@ LONG_RUN_GROWTH = 0.03  # revenue growth for ever, after the fade
 FADE_YEARS = 10  # years over which growth falls to the long-run rate
 DEFAULT_PREMIUM = 0.07  # default discount rate = 10-year Treasury + this
 HIGH_MARGIN = 0.25  # few companies keep a free-cash-flow margin above this for long
+# the fade starts from the scenario's growth but at most this (the reality check's "fast growth" line), so a fast
+# ramp to the target year is not also credited with years of very fast growth afterwards
+MAX_START_GROWTH = 0.40
 
-_FCF_ITEMS = ("revenue_ttm", "operating_cash_flow_ttm", "capex_ttm", "sbc_ttm")
+FCF_ITEMS = ("revenue_ttm", "operating_cash_flow_ttm", "capex_ttm", "sbc_ttm")
 
 
 def required_margin(
@@ -43,7 +46,7 @@ def fcf_margin_now(facts: dict[str, Fact]) -> tuple[float, date] | None:
 
     None unless all four facts exist for the same period end and revenue is positive.
     """
-    found = [facts.get(item) for item in _FCF_ITEMS]
+    found = [facts.get(item) for item in FCF_ITEMS]
     if any(f is None for f in found) or len({f.period_end for f in found}) != 1:
         return None
     revenue, ocf, capex, sbc = found
