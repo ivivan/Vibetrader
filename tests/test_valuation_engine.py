@@ -208,3 +208,31 @@ def test_payout_share_must_be_a_share(tmp_path):
     )
     r = evaluate(load_valuation(f), 44.0, date(2026, 12, 11), date(2026, 12, 12))
     assert any("payout_share must be between 0% and 100%" in m for m in _levels(r, "error"))
+
+
+def _tree(p1, p2):
+    from vibetrader.valuation.params import TreeStep
+
+    return (TreeStep("a", p1), TreeStep("b", p2))
+
+
+def test_tree_gives_probabilities(vf):
+    r = evaluate(replace(vf, probabilities=None, probability_tree=_tree(0.7, 0.35)), 72.0, TODAY, TODAY)
+    p = dict(zip(r.scenarios["scenario"], r.scenarios["probability"], strict=True))
+    assert p == pytest.approx({"bear": 0.30, "base": 0.455, "bull": 0.245})
+    assert r.weighted == pytest.approx(0.30 * 13.6 + 0.455 * 45.714 + 0.245 * 104.242, abs=0.01)
+
+
+def test_tree_and_probabilities_together_is_error(vf):
+    both = replace(
+        vf, probabilities={"bear": 0.3, "base": 0.4, "bull": 0.3}, probability_tree=_tree(0.7, 0.35)
+    )
+    r = evaluate(both, 72.0, TODAY, TODAY)
+    assert any("probabilities and probability_tree" in m for m in _levels(r, "error"))
+    assert r.weighted is None
+
+
+def test_tree_p_outside_range_is_error(vf):
+    r = evaluate(replace(vf, probabilities=None, probability_tree=_tree(1.2, 0.35)), 72.0, TODAY, TODAY)
+    assert any("probability_tree: p must be between 0% and 100%" in m for m in _levels(r, "error"))
+    assert r.weighted is None

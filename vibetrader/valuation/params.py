@@ -66,6 +66,17 @@ class Band:
     label: str
 
 
+@dataclass(frozen=True)
+class TreeStep:
+    """One event of a probability tree: what must happen, and its probability (0–1)."""
+
+    event: str
+    p: float
+
+
+TREE_KEYS = ("avoid_bear", "bull_if")
+
+
 @dataclass
 class ValuationFile:
     ticker: str
@@ -75,6 +86,8 @@ class ValuationFile:
     price: Param | None
     scenarios: dict[str, dict[str, Param]]
     probabilities: dict[str, float] | None = None
+    # (avoid_bear, bull_if): bear = 1 − p1, bull = p1 × p2, base = the rest (engine computes)
+    probability_tree: tuple[TreeStep, TreeStep] | None = None
     bands: list[Band] = field(default_factory=list)
     sensitivity: tuple[str, str] | None = None
     watch: list[str] = field(default_factory=list)
@@ -176,6 +189,24 @@ def load_valuation(path: Path) -> ValuationFile:
             raise r.fail("probabilities", "must map bear/base/bull to a share")
         probabilities = {str(k): r.number(v, f"probabilities.{k}") for k, v in raw_p.items()}
 
+    probability_tree = None
+    if doc.get("probability_tree") is not None:
+        raw_t = doc["probability_tree"]
+        if not isinstance(raw_t, dict):
+            raise r.fail("probability_tree", "must give avoid_bear and bull_if, each {event, p}")
+        steps = []
+        for key in TREE_KEYS:
+            step = raw_t.get(key)
+            where = f"probability_tree.{key}"
+            if not isinstance(step, dict):
+                raise r.fail(where, "missing: needs {event, p}")
+            if not str(step.get("event") or "").strip():
+                raise r.fail(f"{where}.event", "missing: what must happen, in words")
+            if step.get("p") is None:
+                raise r.fail(f"{where}.p", "missing: its probability, e.g. 70%")
+            steps.append(TreeStep(str(step["event"]).strip(), r.number(step["p"], f"{where}.p")))
+        probability_tree = (steps[0], steps[1])
+
     bands = []
     for i, b in enumerate(doc.get("bands") or []):
         where = f"bands[{i}]"
@@ -206,6 +237,7 @@ def load_valuation(path: Path) -> ValuationFile:
         price=r.param(price, "price") if price is not None else None,
         scenarios=scenarios,
         probabilities=probabilities,
+        probability_tree=probability_tree,
         bands=bands,
         sensitivity=sensitivity,
         watch=r.strings(doc.get("watch"), "watch"),

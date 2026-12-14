@@ -126,3 +126,29 @@ def test_yaml_boolean_ticker_and_datetime_as_of(tmp_path):
     vf = load_valuation(_write(tmp_path, text))
     assert vf.ticker == "ON"
     assert vf.as_of == date(2026, 1, 2) and type(vf.as_of) is date
+
+
+TREE = (
+    "probability_tree:\n"
+    '  avoid_bear: {event: "Neutron 2027 年底前完成首飞", p: 70%}\n'
+    '  bull_if: {event: "Neutron 2028 年稳定发射", p: 35%}\n'
+)
+
+
+def test_probability_tree_parsed(tmp_path):
+    from vibetrader.valuation.params import TreeStep
+
+    vf = load_valuation(_write(tmp_path, MINIMAL + TREE))
+    assert vf.probability_tree == (
+        TreeStep("Neutron 2027 年底前完成首飞", pytest.approx(0.70)),
+        TreeStep("Neutron 2028 年稳定发射", pytest.approx(0.35)),
+    )
+    assert vf.probabilities is None
+
+
+def test_probability_tree_needs_event_and_p(tmp_path):
+    text = MINIMAL + TREE.replace('event: "Neutron 2028 年稳定发射", ', "")
+    with pytest.raises(ValuationError, match=r"probability_tree\.bull_if\.event"):
+        load_valuation(_write(tmp_path, text))
+    with pytest.raises(ValuationError, match=r"probability_tree\.avoid_bear"):
+        load_valuation(_write(tmp_path, MINIMAL + "probability_tree:\n  bull_if: {event: x, p: 10%}\n"))

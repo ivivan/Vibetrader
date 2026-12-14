@@ -109,6 +109,16 @@ def _input_checks(vf: ValuationFile, checks: list[Check]) -> None:
 
 
 def _probabilities(vf: ValuationFile, checks: list[Check]) -> dict[str, float] | None:
+    tree = vf.probability_tree
+    if tree is not None:
+        if vf.probabilities is not None:
+            checks.append(Check("error", "probabilities and probability_tree are both given: keep one"))
+            return None
+        if not all(0 <= step.p <= 1 for step in tree):
+            checks.append(Check("error", "probability_tree: p must be between 0% and 100%"))
+            return None
+        avoid, bull = tree[0].p, tree[1].p
+        return {"bear": 1 - avoid, "base": avoid * (1 - bull), "bull": avoid * bull}
     p = vf.probabilities
     if p is None:
         return None
