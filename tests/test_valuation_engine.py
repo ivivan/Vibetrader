@@ -88,14 +88,14 @@ def test_sensitivity_grid(vf):
 
 def test_stale_parameters_warned(vf):
     r = evaluate(vf, 72.0, date(2026, 12, 8), date(2026, 12, 9))
-    assert any("76 days" in m for m in _levels(r, "warning"))
+    assert any("76 天" in m for m in _levels(r, "warning"))
     assert not any("days" in m for m in _levels(evaluate(vf, 72.0, date(2026, 9, 29), TODAY), "warning"))
 
 
 def test_falls_back_to_file_price(vf):
     r = evaluate(vf, None, None, TODAY)
     assert r.price == 72.0 and r.price_date == date(2026, 9, 22) and r.price_from_file is True
-    assert any("file" in m for m in _levels(r, "warning"))
+    assert any("参数文件中的价格" in m for m in _levels(r, "warning"))
 
 
 def test_no_price_at_all(vf):
@@ -111,7 +111,7 @@ def test_missing_input_is_error_not_crash(vf):
     vf.scenarios["bull"].pop("diluted_shares")
     r = evaluate(vf, 72.0, TODAY, TODAY)
     assert math.isnan(r.scenarios["value"].iloc[2])
-    assert any("bull" in m and "diluted_shares" in m for m in _levels(r, "error"))
+    assert any("牛市" in m and "diluted_shares" in m for m in _levels(r, "error"))
 
 
 def test_bad_inputs_are_errors(vf):
@@ -119,14 +119,14 @@ def test_bad_inputs_are_errors(vf):
     vf.scenarios["base"]["diluted_shares"] = Param(-5.0)
     r = evaluate(vf, 72.0, TODAY, TODAY)
     errors = " | ".join(_levels(r, "error"))
-    assert "bear" in errors and "ev_sales" in errors
-    assert "base" in errors and "diluted_shares" in errors
+    assert "熊市" in errors and "ev_sales" in errors
+    assert "基准" in errors and "diluted_shares" in errors
 
 
 def test_scenario_order_warning(vf):
     vf.scenarios["bear"]["ev_sales"] = Param(20.0)
     r = evaluate(vf, 72.0, TODAY, TODAY)
-    assert any("bear ≤ base ≤ bull" in m for m in _levels(r, "warning"))
+    assert any("熊市 ≤ 基准 ≤ 牛市" in m for m in _levels(r, "warning"))
 
 
 def test_unknown_input_warned(vf):
@@ -138,7 +138,7 @@ def test_unknown_input_warned(vf):
 def test_net_cash_noted(vf):
     vf.scenarios["bull"]["net_debt"] = Param(-1e9)
     r = evaluate(vf, 72.0, TODAY, TODAY)
-    assert any("net cash" in m for m in _levels(r, "info"))
+    assert any("净现金" in m for m in _levels(r, "info"))
 
 
 @pytest.mark.parametrize("bad", [float("nan"), 0.0, -5.0, float("inf")])
@@ -173,8 +173,8 @@ def test_reality_check_growth_and_shares(vf):
     assert r.growth["base"] == pytest.approx((3.4e9 / 769e6) ** (1 / years) - 1)
     assert r.share_change["bear"] == pytest.approx(750 / 598 - 1)
     assert r.revenue_now.value == 769e6 and r.shares_now.value == 598e6
-    warnings = [m for m in _levels(r, "warning") if "a year" in m]
-    assert len(warnings) == 1 and "base" in warnings[0] and "40%" in warnings[0]
+    warnings = [m for m in _levels(r, "warning") if "快速增长" in m]
+    assert len(warnings) == 1 and "基准" in warnings[0] and "40%" in warnings[0]
 
 
 def test_reality_check_omitted(vf):
@@ -207,7 +207,7 @@ def test_payout_share_must_be_a_share(tmp_path):
         encoding="utf-8",
     )
     r = evaluate(load_valuation(f), 44.0, date(2026, 12, 11), date(2026, 12, 12))
-    assert any("payout_share must be between 0% and 100%" in m for m in _levels(r, "error"))
+    assert any("`payout_share` 必须在 0% 到 100% 之间" in m for m in _levels(r, "error"))
 
 
 def _tree(p1, p2):
@@ -228,13 +228,13 @@ def test_tree_and_probabilities_together_is_error(vf):
         vf, probabilities={"bear": 0.3, "base": 0.4, "bull": 0.3}, probability_tree=_tree(0.7, 0.35)
     )
     r = evaluate(both, 72.0, TODAY, TODAY)
-    assert any("probabilities and probability_tree" in m for m in _levels(r, "error"))
+    assert any("`probabilities` 和 `probability_tree`" in m for m in _levels(r, "error"))
     assert r.weighted is None
 
 
 def test_tree_p_outside_range_is_error(vf):
     r = evaluate(replace(vf, probabilities=None, probability_tree=_tree(1.2, 0.35)), 72.0, TODAY, TODAY)
-    assert any("probability_tree: p must be between 0% and 100%" in m for m in _levels(r, "error"))
+    assert any("概率 p 必须在 0% 到 100% 之间" in m for m in _levels(r, "error"))
     assert r.weighted is None
 
 
@@ -308,7 +308,7 @@ def test_cash_check_fcf_now_and_high_margin_warning(vf):
     }
     r = evaluate(vf, 72.0, TODAY, TODAY, facts=facts, tnx=4.93)
     assert r.fcf_now == (pytest.approx(0.3 / 4.9), date(2026, 6, 30))
-    assert any("free-cash-flow margin" in m and "bull" in m for m in _levels(r, "warning"))
+    assert any("自由现金流率" in m and "牛市" in m for m in _levels(r, "warning"))
 
 
 def test_cash_check_caps_starting_growth(tmp_path):
@@ -329,3 +329,20 @@ def test_fcf_note_missing_or_mismatched(vf):
         "sbc_ttm": _fact("sbc_ttm", 1e7),
     }
     assert evaluate(vf, 72.0, TODAY, TODAY, facts=facts, tnx=4.93).fcf_note == "period"
+
+
+def test_check_messages_are_chinese_sentences(vf):
+    """The report is Chinese: every check reads as a Chinese sentence (YAML field names may stay in backticks)."""
+    import re
+
+    vf.scenarios["bear"]["ev_sales"] = Param(20.0)
+    vf.scenarios["base"]["diluted_shares"] = Param(-5.0)
+    both = replace(
+        vf, probabilities={"bear": 0.5, "base": 0.4, "bull": 0.3}, probability_tree=_tree(0.7, 0.35)
+    )
+    r = evaluate(both, None, None, TODAY, facts=_sample_facts(), tnx=4.93)
+    assert len(r.checks) >= 5
+    for c in r.checks:
+        prose = re.sub(r"`[^`]*`", "", c.message)
+        assert re.search(r"[一-鿿]", prose), c.message
+        assert not re.search(r"\b(?!RKLB\b)[A-Za-z]{4,}\b", prose), c.message

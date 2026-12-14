@@ -99,6 +99,8 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   shown beside the valuation and feed the engine's reality check (`evaluate(..., facts=)`: yearly revenue
   growth needed, share-count change vs today; warning above 40%/yr). Facts never edit the YAML.
 - The owner is not a finance expert: no new settings or required inputs; plain-language labels on facts/checks.
+- Valuation report, briefing and check messages are Chinese only: every sentence Chinese (names, tickers, YAML field
+  names in backticks may stay). `test_check_messages_are_chinese_sentences` guards the engine's checks.
 - Tests never hit the network: use `market.provider.FakeProvider`. UI tests use `streamlit.testing.v1.AppTest`.
 
 ## Constraints

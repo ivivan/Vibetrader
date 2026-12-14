@@ -19,7 +19,7 @@ from vibetrader.valuation.cashcheck import (
     required_margin,
 )
 from vibetrader.valuation.models import MODELS, implied, value_per_share
-from vibetrader.valuation.params import SCENARIOS, Band, ValuationFile
+from vibetrader.valuation.params import SCENARIO_LABELS, SCENARIOS, Band, ValuationFile
 
 STALE_DAYS = 7
 FAST_GROWTH = 0.40  # yearly revenue growth few companies sustain for several years
@@ -115,36 +115,37 @@ def _input_checks(vf: ValuationFile, checks: list[Check]) -> None:
     known = set(spec.required) | set(spec.optional)
     for name in SCENARIOS:
         inputs = vf.inputs(name)
+        zh = SCENARIO_LABELS[name]
         missing = [k for k in spec.required if k not in inputs]
         if missing:
-            checks.append(Check("error", f"{name}: missing input {', '.join(missing)}"))
+            checks.append(Check("error", f"{zh}：缺少输入 {'、'.join(missing)}"))
         unknown = sorted(set(inputs) - known)
         if unknown:
-            checks.append(Check("warning", f"{name}: input {', '.join(unknown)} is not used by {vf.model}"))
+            checks.append(Check("warning", f"{zh}：输入 {'、'.join(unknown)} 在 {vf.model} 模型中不会用到"))
         if inputs.get("diluted_shares", 1) <= 0:
-            checks.append(Check("error", f"{name}: diluted_shares must be > 0"))
+            checks.append(Check("error", f"{zh}：`diluted_shares` 必须大于 0"))
         for m in MULTIPLES:
             if m in inputs and inputs[m] <= 0:
-                checks.append(Check("error", f"{name}: {m} multiple must be > 0"))
+                checks.append(Check("error", f"{zh}：倍数 `{m}` 必须大于 0"))
         if inputs.get("discount_rate", 0) <= -1:
-            checks.append(Check("error", f"{name}: discount_rate must be above -100%"))
+            checks.append(Check("error", f"{zh}：`discount_rate` 必须高于 −100%"))
         if inputs.get("years", 0) < 0:
-            checks.append(Check("error", f"{name}: years must be >= 0"))
+            checks.append(Check("error", f"{zh}：`years` 不能为负数"))
         for share in ("success_rate", "payout_share"):
             if share in inputs and not 0 <= inputs[share] <= 1:
-                checks.append(Check("error", f"{name}: {share} must be between 0% and 100%"))
+                checks.append(Check("error", f"{zh}：`{share}` 必须在 0% 到 100% 之间"))
         if inputs.get("net_debt", 0) < 0:
-            checks.append(Check("info", f"{name}: net_debt < 0 means net cash, which adds to equity value"))
+            checks.append(Check("info", f"{zh}：净债务为负表示净现金，会增加股权价值"))
 
 
 def _probabilities(vf: ValuationFile, checks: list[Check]) -> dict[str, float] | None:
     tree = vf.probability_tree
     if tree is not None:
         if vf.probabilities is not None:
-            checks.append(Check("error", "probabilities and probability_tree are both given: keep one"))
+            checks.append(Check("error", "同时给了 `probabilities` 和 `probability_tree`：只保留一个"))
             return None
         if not all(0 <= step.p <= 1 for step in tree):
-            checks.append(Check("error", "probability_tree: p must be between 0% and 100%"))
+            checks.append(Check("error", "`probability_tree`：概率 p 必须在 0% 到 100% 之间"))
             return None
         avoid, bull = tree[0].p, tree[1].p
         return {"bear": 1 - avoid, "base": avoid * (1 - bull), "bull": avoid * bull}
@@ -152,11 +153,11 @@ def _probabilities(vf: ValuationFile, checks: list[Check]) -> dict[str, float] |
     if p is None:
         return None
     if set(p) != set(SCENARIOS):
-        checks.append(Check("error", "probabilities must give exactly bear, base and bull"))
+        checks.append(Check("error", "`probabilities` 必须正好给出熊市、基准、牛市三项"))
         return None
     total = sum(p.values())
     if abs(total - 1) > 1e-6:
-        checks.append(Check("error", f"probabilities sum to {total:.0%}, not 100%"))
+        checks.append(Check("error", f"概率合计 {total:.0%}，不是 100%"))
         return None
     return p
 
@@ -165,7 +166,7 @@ def _sensitivity(vf: ValuationFile, base: dict[str, float], checks: list[Check])
     variables = vf.sensitivity or MODELS[vf.model].default_sensitivity
     absent = [v for v in variables if v not in base]
     if absent:
-        checks.append(Check("warning", f"sensitivity: base case has no input {', '.join(absent)}"))
+        checks.append(Check("warning", f"敏感性：基准情景没有输入 {'、'.join(absent)}"))
         return None, None
     row, col = variables
     rows = [base[row] * s for s in SENSITIVITY_STEPS]
@@ -194,13 +195,13 @@ def _reality(vf: ValuationFile, facts: dict[str, Fact], checks: list[Check]):
             n = vf.inputs(s).get("diluted_shares")
             if n is not None and n > 0:
                 shares[s] = n / outstanding.value - 1
-    fast = [f"{s} {g:.0%}" for s, g in growth.items() if g > FAST_GROWTH]
+    fast = [f"{SCENARIO_LABELS[s]}每年 {g:.0%}" for s, g in growth.items() if g > FAST_GROWTH]
     if fast:
         checks.append(
             Check(
                 "warning",
-                f"revenue must grow fast to reach {vf.target_year}: {', '.join(fast)} a year"
-                f" (few companies sustain more than {FAST_GROWTH:.0%} a year for several years)",
+                f"收入需要快速增长才能达到 {vf.target_year} 年目标：{'、'.join(fast)}"
+                f"（很少有公司能连续多年每年增长 {FAST_GROWTH:.0%} 以上）",
             )
         )
     return growth, shares, revenue, outstanding
@@ -242,13 +243,12 @@ def _cash_check(
         out[s] = CashCheck(margin, rate, default)
     if not out:
         return {}, "rate" if tnx is None else "too_close"
-    high = [f"{s} needs a lasting {c.margin:.0%}" for s, c in out.items() if c.margin > HIGH_MARGIN]
+    high = [f"{SCENARIO_LABELS[s]}需要长期 {c.margin:.0%}" for s, c in out.items() if c.margin > HIGH_MARGIN]
     if high:
         checks.append(
             Check(
                 "warning",
-                f"cash-flow check: {', '.join(high)} free-cash-flow margin"
-                f" (few companies keep more than {HIGH_MARGIN:.0%})",
+                f"现金流检验：{'、'.join(high)}的自由现金流率（很少有公司能长期保持 {HIGH_MARGIN:.0%} 以上）",
             )
         )
     return out, None
@@ -271,15 +271,15 @@ def evaluate(
         checks.append(
             Check(
                 "warning",
-                f"no stored price for {vf.ticker}: using the price in the file"
-                f" ({price:.2f} as of {price_date or vf.as_of})",
+                f"没有 {vf.ticker} 的已保存收盘价：使用参数文件中的价格"
+                f"（{price:.2f}，{price_date or vf.as_of}）",
             )
         )
     if price is not None and not (math.isfinite(price) and price > 0):
-        checks.append(Check("error", f"price {price} is not usable: it must be a number > 0"))
+        checks.append(Check("error", f"价格 {price} 无法使用：必须是大于 0 的数字"))
         price = None
     if price is None:
-        checks.append(Check("error", f"no price for {vf.ticker}: run Update prices or add price to the file"))
+        checks.append(Check("error", f"没有 {vf.ticker} 的价格：先更新价格，或在参数文件中填写 price"))
 
     _input_checks(vf, checks)
 
@@ -291,7 +291,7 @@ def evaluate(
             values[name] = math.nan  # reported by _input_checks
     complete = all(math.isfinite(v) for v in values.values())
     if complete and not values["bear"] <= values["base"] <= values["bull"]:
-        checks.append(Check("warning", "scenario values are not ordered bear ≤ base ≤ bull"))
+        checks.append(Check("warning", "情景价值没有按 熊市 ≤ 基准 ≤ 牛市 排列"))
 
     probs = _probabilities(vf, checks)
     growth, share_change, revenue_now, shares_now = _reality(vf, facts or {}, checks)
@@ -301,12 +301,12 @@ def evaluate(
     if price_date is not None:
         gap = (price_date - vf.as_of).days
         if abs(gap) > STALE_DAYS:
-            older = "older" if gap > 0 else "newer"
+            older = "早" if gap > 0 else "晚"
             checks.append(
                 Check(
                     "warning",
-                    f"parameters are {abs(gap)} days {older} than the price"
-                    f" (as_of {vf.as_of}, price {price_date}): review them",
+                    f"参数日期比价格日期{older} {abs(gap)} 天"
+                    f"（参数 {vf.as_of}，价格 {price_date}）：请复核参数",
                 )
             )
 

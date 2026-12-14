@@ -10,9 +10,8 @@ import pandas as pd
 from vibetrader.models import Fact
 from vibetrader.valuation.engine import ValuationResult
 from vibetrader.valuation.models import MODELS
-from vibetrader.valuation.params import SCENARIOS, ValuationFile
+from vibetrader.valuation.params import SCENARIO_LABELS, SCENARIOS, ValuationFile
 
-SCENARIO_LABELS = {"bear": "熊市", "base": "基准", "bull": "牛市"}
 INPUT_LABELS = {
     "revenue": "目标年度收入",
     "ebitda": "远期 EBITDA",

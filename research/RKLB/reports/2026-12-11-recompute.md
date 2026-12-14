@@ -120,8 +120,8 @@ generated_by: python -m vibetrader.valuation
 
 ## 质量检查
 
-- ⚠ revenue must grow fast to reach 2028: base 41%, bull 78% a year (few companies sustain more than 40% a year for several years)
-- ⚠ cash-flow check: bear needs a lasting 32%, base needs a lasting 27%, bull needs a lasting 42% free-cash-flow margin (few companies keep more than 25%)
+- ⚠ 收入需要快速增长才能达到 2028 年目标：基准每年 41%、牛市每年 78%（很少有公司能连续多年每年增长 40% 以上）
+- ⚠ 现金流检验：熊市需要长期 32%、基准需要长期 27%、牛市需要长期 42%的自由现金流率（很少有公司能长期保持 25% 以上）
 
 ## 8. 风险声明
 

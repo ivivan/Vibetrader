@@ -121,6 +121,20 @@ def filings_since(filings: pd.DataFrame, since: date, today: date) -> tuple[pd.D
     return other.reindex(columns=cols).reset_index(drop=True), notes
 
 
+_TIMING_ZH = {
+    "before open": "盘前",
+    "after close": "盘后",
+    "during market": "盘中",
+    "time not announced": "时间未公布",
+}
+
+
+def timing_zh(when) -> str:
+    """Earnings time of day in Chinese (the briefing is a Chinese document)."""
+    en = earnings_timing(when)
+    return _TIMING_ZH.get(en, en)
+
+
 def _num(v) -> float | str:
     return MISSING if v is None or (isinstance(v, float) and math.isnan(v)) else v
 
@@ -134,7 +148,7 @@ def earnings_since(earnings: pd.DataFrame, since: date, today: date) -> tuple[pd
             rows.append(
                 {
                     "日期": str(day),
-                    "时间": earnings_timing(e["when"]),
+                    "时间": timing_zh(e["when"]),
                     "EPS 预期": _num(e["eps_estimate"]),
                     "EPS 实际": _num(e["eps_reported"]),
                     "意外%": _num(e["surprise_pct"]),
@@ -143,7 +157,7 @@ def earnings_since(earnings: pd.DataFrame, since: date, today: date) -> tuple[pd
         elif day > today:
             upcoming.append(e["when"])
     nxt = min(upcoming) if upcoming else None
-    text = f"{nxt.date()}（{earnings_timing(nxt)}）" if nxt is not None else None
+    text = f"{nxt.date()}（{timing_zh(nxt)}）" if nxt is not None else None
     return pd.DataFrame(rows, columns=["日期", "时间", "EPS 预期", "EPS 实际", "意外%"]), text
 
 

@@ -55,7 +55,7 @@ def test_cli_facts(research, capsys):
     from vibetrader.store.sqlite import PriceStore
 
     assert main(["RKLB", "--facts"]) == 0
-    assert "No SEC facts" in capsys.readouterr().out
+    assert "还没有 RKLB 的 SEC 财报数据" in capsys.readouterr().out
 
     doc = json.loads(
         (Path(__file__).parent / "fixtures" / "companyfacts_sample.json").read_text(encoding="utf-8")

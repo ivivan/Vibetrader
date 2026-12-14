@@ -185,3 +185,12 @@ def test_position_in_band_gap_not_quoted_twice():
     assert _position(r) == "价格介于「需验证区间」与「牛市定价」之间，最接近牛市情景"
     r = evaluate(vf, 50.0, date(2026, 9, 22), date(2026, 9, 23))
     assert _position(r) == "价格带「基准区间」，最接近基准情景"
+
+
+def test_earnings_timing_in_chinese():
+    from vibetrader.valuation.briefing import timing_zh
+
+    tz = ZoneInfo("America/New_York")
+    assert timing_zh(datetime(2027, 2, 25, 16, 5, tzinfo=tz)) == "盘后"
+    assert timing_zh(datetime(2027, 2, 24, 6, 0, tzinfo=tz)) == "盘前"
+    assert timing_zh(datetime(2027, 2, 24, 0, 0, tzinfo=tz)) == "时间未公布"

@@ -73,7 +73,7 @@ def test_report_numbers_and_frontmatter(vf):
 def test_report_lists_checks_and_file_price(vf):
     md = render_report(vf, evaluate(vf, None, None, date(2026, 12, 9)))
     assert "参数文件价格" in md
-    assert "⚠" in md and "price in the file" in md
+    assert "⚠" in md and "参数文件中的价格" in md
 
 
 def test_report_without_price(vf):

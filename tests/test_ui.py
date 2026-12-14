@@ -123,7 +123,7 @@ def test_valuation_page_shows_rklb(populated):
     assert not at.exception, at.exception
     assert at.selectbox[0].value == "RKLB"
     assert any("$45.71" in str(df.value.values) for df in at.dataframe)
-    assert any("file" in w.value for w in at.warning)  # no stored RKLB close → file price
+    assert any("参数文件中的价格" in w.value for w in at.warning)  # no stored RKLB close → file price
 
 
 def test_valuation_page_writes_report(populated, research):

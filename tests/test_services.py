@@ -394,7 +394,7 @@ def test_valuation_without_facts(tmp_path):
 
 def test_valuation_explains_why_no_facts(tmp_path):
     view = make_research(tmp_path).valuation("NVDA")  # SEC configured in the fake, NVDA not a filer there
-    assert "not an SEC filer" in view.facts_note
+    assert "不是 SEC 申报公司" in view.facts_note
 
 
 def test_valuation_from_proposed_file(tmp_path):
@@ -483,7 +483,7 @@ def test_changes_shows_error_checks(tmp_path):
     path = tmp_path / "research" / "NVDA" / "valuation.yaml"
     path.write_text(VALUATION.replace("ticker: NVDA", "ticker: AMD"), encoding="utf-8")
     text = render_briefing(svc.changes("NVDA"))
-    assert "❌" in text and "folder is NVDA" in text
+    assert "❌" in text and "所在文件夹是 NVDA" in text
 
 
 def test_valuation_passes_ten_year_yield_and_tree_in_briefing(tmp_path):

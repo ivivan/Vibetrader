@@ -107,9 +107,9 @@ Circle 的利润几乎全部来自 USDC 储备利息，扣掉分给渠道的约 
 
 ## 质量检查
 
-- ℹ bear: net_debt < 0 means net cash, which adds to equity value
-- ℹ base: net_debt < 0 means net cash, which adds to equity value
-- ℹ bull: net_debt < 0 means net cash, which adds to equity value
+- ℹ 熊市：净债务为负表示净现金，会增加股权价值
+- ℹ 基准：净债务为负表示净现金，会增加股权价值
+- ℹ 牛市：净债务为负表示净现金，会增加股权价值
 
 ## 8. 风险声明
 

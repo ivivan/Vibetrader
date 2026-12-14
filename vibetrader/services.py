@@ -464,7 +464,7 @@ class Service:
             tnx=None if tnx_date is None else tnx,
         )
         if vf.ticker != tk:
-            result.checks.insert(0, Check("error", f"file says ticker {vf.ticker} but its folder is {tk}"))
+            result.checks.insert(0, Check("error", f"参数文件写的代码是 {vf.ticker}，但所在文件夹是 {tk}"))
         log = folder / "changelog.md"
         changelog = log.read_text(encoding="utf-8") if log.exists() else ""
         return ValuationView(
@@ -553,16 +553,18 @@ class Service:
         return path, [(t, len(text)) for t, text in keep]
 
     def _facts_note(self, ticker: str) -> str:
+        """Why there are no SEC facts, in plain Chinese (shown in the report, briefing and page)."""
         st = self.store.fetch_status()
         row = st[st["ticker"] == f"{ticker} facts"]
         if not row.empty:
-            return f"No SEC facts for {ticker}: {row['message'].iloc[0]}"
+            if "not an SEC filer" in row["message"].iloc[0]:
+                return f"{ticker} 没有 SEC 财报数据：它不是 SEC 申报公司（基金、外国发行人或代码有误）。"
+            return f"{ticker} 的 SEC 财报数据获取失败，详见数据状态页。"
         if not self.sec_configured():
             return (
-                f"No SEC facts for {ticker} yet: they are fetched on Update prices once the SEC contact is set"
-                " (see Data status)."
+                f"还没有 {ticker} 的 SEC 财报数据：设置 SEC 联系人后，更新价格时会自动获取（见数据状态页）。"
             )
-        return f"No SEC facts for {ticker} yet: press Update prices on Data status."
+        return f"还没有 {ticker} 的 SEC 财报数据：在数据状态页点击更新价格。"
 
     def write_report(self, ticker: str, price: float | None = None) -> Path:
         view = self.valuation(ticker, price)

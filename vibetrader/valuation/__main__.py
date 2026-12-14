@@ -89,7 +89,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.facts:
         if view.facts is None:
-            print(f"No SEC facts for {view.file.ticker} yet: set the SEC contact and run Update prices.")
+            print(
+                f"还没有 {view.file.ticker} 的 SEC 财报数据：设置 SEC 联系人后运行 python -m vibetrader.update。"
+            )
         else:
             print(view.facts.drop(columns=["链接"]).to_string(index=False))
             print("\n".join(["", *view.reality]))

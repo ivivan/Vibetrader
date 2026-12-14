@@ -245,6 +245,7 @@ EV = 目标年度合并收入 × EV/Sales
 - `--changes` 中的每个财报数字都标明了 XBRL 标签；看起来不合理的（例如债务极小、现金突增）先用 10-Q 原文核对，再决定是否引用。
 - 利率和 VIX 的变化是证据，不自动改参数；若据此调整倍数或折现率，在提案里写明理由。
 - 同一天的第二份提案加 `-2` 后缀，旧提案不覆盖；提案文件保留作为记录。
+- 报告、简报和提案都是中文：每一句都用中文写，不中英混写。公司名、产品名、代码和行业缩写（Neutron、USDC、EV/Sales、SEC）可以保留；参数文件中的 `notes`、`narratives`、`watch`、`invalidation` 同样用中文。
 - 概率优先用 `probability_tree`（两个事件）而不是直接写 `probabilities`：
   ```yaml
   probability_tree:
