@@ -376,6 +376,53 @@ def reality_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
     return lines
 
 
+def tree_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
+    """The two events behind the scenario probabilities, in plain words; [] without a tree."""
+    if vf.probability_tree is None or result.scenarios["probability"].isna().any():
+        return []
+    p = dict(zip(result.scenarios["scenario"], result.scenarios["probability"], strict=True))
+    avoid, bull = vf.probability_tree
+    return [
+        f"避免熊市：{avoid.event}（{avoid.p:.0%}）→ 熊市 {p['bear']:.1%}",
+        f"若做到，再实现牛市：{bull.event}（{bull.p:.0%}）→ 牛市 {p['bull']:.1%}，基准 {p['base']:.1%}",
+    ]
+
+
+CASH_SKIP = {
+    "facts": "还没有财报收入数据（运行 python -m vibetrader.update）。",
+    "too_close": "目标年度离最新财报不足一年，无法计算增长。",
+    "rate": "没有可用的折现率（参数文件未给出且没有 10 年期美债数据）。",
+}
+
+
+def cash_method_line(vf: ValuationFile) -> str:
+    return (
+        f"做法：把情景价值看作 {vf.target_year - 1} 年底的企业价值，倒推公司从 {vf.target_year} 年起需要长期保持的"
+        "自由现金流率；增长从情景增速逐年降到 3%（10 年）。"
+    )
+
+
+def cash_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
+    """Cash-flow check in plain words: the lasting margin each scenario needs, and today's margin."""
+    if not result.cash:
+        if result.cash_note == "model":
+            return [f"「{MODELS[vf.model].label}」模型没有目标年度收入，暂不适用。"]
+        return [CASH_SKIP[result.cash_note]] if result.cash_note in CASH_SKIP else []
+    lines = []
+    for s, c in result.cash.items():
+        rate = f"折现率 {c.rate:.1%}"
+        if c.rate_is_default:
+            rate += f"，默认：10 年期美债 {result.tnx:.2f}% + 7 个百分点"
+        lines.append(
+            f"{SCENARIO_LABELS[s]}：值 {_price(result.value(s))} 需要 {vf.target_year} 年起长期保持"
+            f" {c.margin:.0%} 的自由现金流率（{rate}）"
+        )
+    if result.fcf_now is not None:
+        margin, end = result.fcf_now
+        lines.append(f"目前：{margin:.0%}（近 12 个月，截至 {end}；经营现金流 − 资本开支 − 股权激励）")
+    return lines
+
+
 def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, Fact] | None = None) -> str:
     spec = MODELS[vf.model]
     if result.price is None:
@@ -437,9 +484,17 @@ def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, F
             out.append(f"- **{SCENARIO_LABELS[s]}**：{vf.narratives[s]}")
     if result.weighted is not None:
         out += ["", f"概率加权估值：**{_price(result.weighted)}**。"]
+    tree = tree_lines(vf, result)
+    if tree:
+        out += ["", "概率来自两个事件："] + [f"- {line}" for line in tree]
     reality = reality_lines(vf, result)
     if reality:
         out += ["", "现实检验（与最新财报对比）："] + [f"- {line}" for line in reality]
+    cash = cash_lines(vf, result)
+    if cash:
+        out += ["", "现金流检验（只作对照，不改变估值）："] + [f"- {line}" for line in cash]
+        if result.cash:
+            out.append(f"- {cash_method_line(vf)}")
     table = sensitivity_table(result, vf)
     if table is not None:
         out += ["", "敏感性（基准情景，每股价值）：", "", _markdown_table(table)]

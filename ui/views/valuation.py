@@ -65,6 +65,9 @@ st.subheader("Scenarios")
 st.dataframe(view.table, hide_index=True)
 for s, text in vf.narratives.items():
     st.markdown(f"**{SCENARIO.get(s, s)}**：{text}")
+if view.tree:
+    st.markdown("**概率来自两个事件**")
+    st.markdown("\n".join(f"- {line}" for line in view.tree))
 
 if view.implied:
     st.subheader(f"现价 {price_text}（{r.price_date or vf.as_of} {price_source}）意味着什么")
@@ -75,6 +78,11 @@ if view.reality:
     st.subheader("Reality check")
     st.caption("What each scenario assumes compared with the company's latest reported numbers.")
     st.markdown("\n".join(f"- {line}" for line in view.reality))
+
+if view.cash:
+    st.subheader("现金流检验")
+    st.caption("只作对照，不改变估值：每个情景要值这个价，公司需要长期保持多高的自由现金流率。")
+    st.markdown("\n".join(f"- {line}" for line in view.cash))
 
 if view.sensitivity is not None:
     st.subheader("Sensitivity (base case, value per share)")

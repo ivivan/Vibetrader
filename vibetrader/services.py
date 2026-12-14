@@ -45,6 +45,7 @@ from vibetrader.valuation.models import MODELS
 from vibetrader.valuation.params import ValuationFile, list_tickers, load_valuation, valuation_path
 from vibetrader.valuation.report import (
     band_table,
+    cash_lines,
     changelog_table,
     facts_table,
     implied_lines,
@@ -52,6 +53,7 @@ from vibetrader.valuation.report import (
     render_report,
     scenario_table,
     sensitivity_table,
+    tree_lines,
 )
 
 SIGNAL_COLUMNS = ["rsi14", "above_sma50", "above_sma200", "macd_above_signal", "atr_pct", "volume_ratio"]
@@ -100,6 +102,8 @@ class ValuationView:
     bands_from_file: bool = True  # False: split automatically from the bear/base/bull values
     history: pd.DataFrame | None = None  # changelog rows, newest first (None: no entries)
     model_label: str = ""  # plain name of the model, e.g. 远期 EV/Sales
+    tree: list[str] = field(default_factory=list)  # the two events behind the probabilities, plain words
+    cash: list[str] = field(default_factory=list)  # cash-flow check lines (a check only), plain words
 
 
 def _trades_frame(trades: list[Trade]) -> pd.DataFrame:
@@ -449,7 +453,16 @@ class Service:
             close, price_date = snapshot.close_on_or_before(self.store.get_prices([tk]), tk, self.today())
             price = None if price_date is None else close
         facts = facts_by_item(self.store.get_facts(tk))
-        result = evaluate(vf, price, price_date, self.today(), what_if=what_if, facts=facts)
+        tnx, tnx_date = snapshot.close_on_or_before(self.store.get_prices(["^TNX"]), "^TNX", self.today())
+        result = evaluate(
+            vf,
+            price,
+            price_date,
+            self.today(),
+            what_if=what_if,
+            facts=facts,
+            tnx=None if tnx_date is None else tnx,
+        )
         if vf.ticker != tk:
             result.checks.insert(0, Check("error", f"file says ticker {vf.ticker} but its folder is {tk}"))
         log = folder / "changelog.md"
@@ -469,6 +482,8 @@ class Service:
             bool(vf.bands),
             changelog_table(changelog),
             MODELS[vf.model].label,
+            tree_lines(vf, result),
+            cash_lines(vf, result),
         )
 
     def changes(self, ticker: str) -> ChangesView:

@@ -194,3 +194,11 @@ def test_no_legacy_pages_folder():
     (st.navigation, set_page_config(layout="wide")) never runs and pages render narrow under file names."""
     assert not (UI / "pages").exists()
     assert (UI / "views" / "valuation.py").exists()
+
+
+def test_valuation_page_shows_cash_check(populated, tmp_path):
+    _seed_facts(tmp_path)
+    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert any(h.value == "现金流检验" for h in at.subheader)
+    assert any("只作对照" in c.value for c in at.caption)

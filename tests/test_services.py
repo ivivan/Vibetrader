@@ -484,3 +484,23 @@ def test_changes_shows_error_checks(tmp_path):
     path.write_text(VALUATION.replace("ticker: NVDA", "ticker: AMD"), encoding="utf-8")
     text = render_briefing(svc.changes("NVDA"))
     assert "❌" in text and "folder is NVDA" in text
+
+
+def test_valuation_passes_ten_year_yield_and_tree_in_briefing(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    bars = {**BARS, "NVDA": daily(62), "^TNX": daily(4.93)}
+    svc = make_research(tmp_path, provider=FakeProvider(bars))
+    view = svc.valuation("NVDA")
+    assert view.result.tnx == pytest.approx(4.93)
+    assert view.cash and view.tree == []
+    tree = (
+        "probability_tree:\n  avoid_bear: {event: 订单兑现, p: 80%}\n  bull_if: {event: 新产品放量, p: 25%}\n"
+    )
+    path = tmp_path / "research" / "NVDA" / "valuation.yaml"
+    path.write_text(VALUATION + tree, encoding="utf-8")
+    assert svc.valuation("NVDA").tree[0].startswith("避免熊市：订单兑现（80%）")
+    assert (
+        "概率事件（每次更新都要重新评估）：避免熊市「订单兑现」80%；牛市条件「新产品放量」25%"
+        in render_briefing(svc.changes("NVDA"))
+    )

@@ -292,6 +292,12 @@ def render_briefing(v: ChangesView) -> str:
     out += [f"- {line}" for line in v.reality]
 
     out += ["", "## 6. 待网络核实（观察清单与失效条件）", ""]
+    if v.file.probability_tree is not None:
+        avoid, bull = v.file.probability_tree
+        out.append(
+            f"- 概率事件（每次更新都要重新评估）：避免熊市「{avoid.event}」{avoid.p:.0%}；"
+            f"牛市条件「{bull.event}」{bull.p:.0%}"
+        )
     out += [f"- [ ] {w}" for w in v.file.watch]
     out += [f"- [ ] {w}" for w in v.file.invalidation]
     if not (v.file.watch or v.file.invalidation):

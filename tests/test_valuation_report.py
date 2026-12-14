@@ -268,3 +268,42 @@ def test_facts_table_shows_cash_flow_items():
     assert t.loc["近12个月经营现金流", "数值"] == "-$230.0M"
     assert t.loc["近12个月资本开支", "数值"] == "$120.0M"
     assert t.loc["近12个月股权激励", "数值"] == "$60.0M"
+
+
+def test_tree_lines(vf):
+    from vibetrader.valuation.params import TreeStep
+    from vibetrader.valuation.report import tree_lines
+
+    assert tree_lines(vf, evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23))) == []
+    tree = replace(
+        vf, probabilities=None, probability_tree=(TreeStep("首飞", 0.7), TreeStep("稳定发射", 0.35))
+    )
+    r = evaluate(tree, 72.0, date(2026, 9, 22), date(2026, 9, 23))
+    assert tree_lines(tree, r) == [
+        "避免熊市：首飞（70%）→ 熊市 30.0%",
+        "若做到，再实现牛市：稳定发射（35%）→ 牛市 24.5%，基准 45.5%",
+    ]
+    assert "概率来自两个事件：" in render_report(tree, r)
+
+
+def test_cash_lines_default_rate_and_report(vf):
+    from vibetrader.valuation.report import cash_lines
+
+    facts = _sample_facts()
+    r = evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23), facts=facts, tnx=4.93)
+    lines = cash_lines(vf, r)
+    assert len(lines) == 4  # three scenarios + today's margin
+    assert lines[1].startswith("基准：值 $45.71 需要 2028 年起长期保持")
+    assert "默认：10 年期美债 4.93% + 7 个百分点" in lines[1]
+    assert lines[3].startswith("目前：") and "近 12 个月，截至 2026-06-30" in lines[3]
+    text = render_report(vf, r, facts)
+    assert "现金流检验（只作对照，不改变估值）：" in text and "2027 年底" in text
+
+
+def test_cash_lines_skip_reasons(vf):
+    from vibetrader.valuation.report import cash_lines
+
+    r = evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23), facts=_sample_facts(), tnx=None)
+    assert cash_lines(vf, r) == ["没有可用的折现率（参数文件未给出且没有 10 年期美债数据）。"]
+    r = evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23))
+    assert cash_lines(vf, r) == ["还没有财报收入数据（运行 python -m vibetrader.update）。"]
