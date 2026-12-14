@@ -60,7 +60,8 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   Tests pass `events=(FakeEvents(...), FakeEvents(...) | None)` to `Service` so nothing hits the network.
 - **Don't cache `Service` (or anything holding `vibetrader` objects) with `st.cache_resource`:** Streamlit
   reloads edited modules on the next rerun, but a cached instance keeps running the old code (this caused
-  stale-code errors twice). `ui.common.get_service()` builds a fresh one per run.
+  stale-code errors twice). `ui.common.get_service()` builds a fresh one per run. Even uncached, edits under `vibetrader/` (outside the app's
+  `ui/` folder) are not always reloaded by a running server: restart Streamlit after changing engine code.
 - `ui/` is an installed package (`ui.common`) so pages work both under `st.navigation` and `AppTest`.
   Page scripts live in `ui/views/`, never `ui/pages/`: a `pages/` folder beside the entry script switches Streamlit
   to legacy multipage mode, so `streamlit_app.py` (st.navigation, wide layout) never runs (`test_no_legacy_pages_folder`).
