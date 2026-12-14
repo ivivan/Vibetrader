@@ -30,11 +30,16 @@ INSTANT = {
 }
 # "Revenues" is the total line; contract revenue leaves out e.g. interest earned on reserves, so the total wins a tie
 REVENUE_TAGS = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"]
-# 12-month cash-flow items (for the valuation's cash-flow check)
+# 12-month cash-flow items (for the valuation's cash-flow check); fallback tags as for revenue.
+# Some filers (e.g. Bloom Energy) leave the cash-flow stock-pay line out of companyfacts; the equity
+# statement's stock-pay amount is the same expense (within capitalised amounts).
 CASH_FLOW_TTM = {
-    "operating_cash_flow_ttm": "NetCashProvidedByUsedInOperatingActivities",
-    "capex_ttm": "PaymentsToAcquirePropertyPlantAndEquipment",
-    "sbc_ttm": "ShareBasedCompensation",
+    "operating_cash_flow_ttm": ["NetCashProvidedByUsedInOperatingActivities"],
+    "capex_ttm": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+    "sbc_ttm": [
+        "ShareBasedCompensation",
+        "AdjustmentsToAdditionalPaidInCapitalShareBasedCompensationStockOptionsRequisiteServicePeriodRecognition",
+    ],
 }
 QUARTER_DAYS = range(80, 101)
 YEAR_DAYS = range(350, 381)
@@ -165,7 +170,7 @@ def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
         _newest(_latest_quarter(doc, ticker, cik, "revenue_quarter", t, "USD") for t in REVENUE_TAGS)
     )
     found.append(_newest(_ttm(doc, ticker, cik, t) for t in REVENUE_TAGS))
-    found += [_ttm(doc, ticker, cik, tag, item) for item, tag in CASH_FLOW_TTM.items()]
+    found += [_newest(_ttm(doc, ticker, cik, t, item) for t in tags) for item, tags in CASH_FLOW_TTM.items()]
     return [f for f in found if f is not None]
 
 

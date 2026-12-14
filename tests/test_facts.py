@@ -149,3 +149,28 @@ def test_cash_flow_items_ttm(facts):
     assert facts["sbc_ttm"].value == pytest.approx(50e6 + 30e6 - 20e6)
     assert facts["capex_ttm"].tag == "PaymentsToAcquirePropertyPlantAndEquipment"
     assert facts["sbc_ttm"].period_end == date(2026, 6, 30)
+
+
+EQUITY_SBC = (
+    "AdjustmentsToAdditionalPaidInCapitalShareBasedCompensationStockOptionsRequisiteServicePeriodRecognition"
+)
+
+
+def test_sbc_falls_back_to_equity_statement_tag():
+    # e.g. Bloom Energy: the cash-flow line is untagged in companyfacts, the equity-statement amount is there
+    doc = copy.deepcopy(DOC)
+    gaap = doc["facts"]["us-gaap"]
+    gaap[EQUITY_SBC] = gaap.pop("ShareBasedCompensation")
+    f = facts_by_item(parse_company_facts("BE", doc))["sbc_ttm"]
+    assert f.value == pytest.approx(50e6 + 30e6 - 20e6)
+    assert f.tag == EQUITY_SBC
+
+
+def test_sbc_prefers_cash_flow_tag_on_same_period(facts):
+    doc = copy.deepcopy(DOC)
+    gaap = doc["facts"]["us-gaap"]
+    gaap[EQUITY_SBC] = {
+        "units": {"USD": [{**r, "val": r["val"] * 2} for r in gaap["ShareBasedCompensation"]["units"]["USD"]]}
+    }
+    f = facts_by_item(parse_company_facts("RKLB", doc))["sbc_ttm"]
+    assert f.tag == "ShareBasedCompensation" and f.value == pytest.approx(60e6)
