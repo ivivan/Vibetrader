@@ -1,0 +1,61 @@
+# CCJ 估值参数。数字由以下命令重算：python -m vibetrader.valuation CCJ
+# 2026-12-15 由 proposals/2026-12-15-proposal.md 建立（2026-12-15 本人批准：全部内容）。
+# Cameco 按国际会计准则以加元报告；本文件全部换算为美元，汇率 1 美元 = 1.395 加元（第三季度铀实现价格 91.76 加元 ÷ 65.78 美元）。
+# EBITDA 与净债务都按比例合并：Cameco 自身业务 + 持股 49% 的 Westinghouse。
+ticker: CCJ
+as_of: 2026-12-15
+model: ev_ebitda
+target_year: 2027
+price: {value: 63.57, kind: fact, source: "12 月 14 日纽约收盘价（Yahoo，本地数据库）", date: 2026-12-14}
+
+scenarios:
+  bear:
+    ebitda: {value: 1.10B, kind: assumption, source: "自身业务 10 亿加元（铀现货跌向 70 美元、交付量低于 2026 年）+ Westinghouse 份额 3.8 亿美元（2026 年指引下限附近）；合计约 15.3 亿加元，低于 2026 年估计约 17.6 亿加元"}
+    ev_ebitda: {value: 14, kind: assumption, source: "铀价回落后的周期低位倍数"}
+    net_debt: {value: 1.69B, kind: fact, source: "Cameco 净债务 1.37 亿加元（2026-09-30）+ Westinghouse 净债务 49% 约 22.15 亿加元（长期债务 48.19 亿 + 一年内到期 0.49 亿 − 现金 3.48 亿，按 49%），合计约 23.5 亿加元，换算美元"}
+    diluted_shares: {value: 435.6M, kind: fact, source: "2026-09-30 流通股 4.3553 亿，期权仅约 4 万股"}
+  base:
+    ebitda: {value: 1.42B, kind: assumption, source: "自身业务 13.5 亿加元（长期合同价格逐步抬高实现价格；一致预期 2027 年收入 +15%）+ Westinghouse 份额 4.5 亿美元；合计约 19.8 亿加元，比 2026 年增长约 13%"}
+    ev_ebitda: {value: 20, kind: assumption, source: "铀长期价格约 96–99 美元、供给偏紧时的常见倍数；现价约为 2026 年估计 EBITDA 的 23 倍"}
+    net_debt: {value: 1.69B, kind: fact, source: "同熊市"}
+    diluted_shares: {value: 435.6M, kind: fact, source: "同熊市"}
+  bull:
+    ebitda: {value: 1.77B, kind: assumption, source: "自身业务 17 亿加元（铀价上涨、Key Lake 恢复满产）+ Westinghouse 份额 5.5 亿美元（美国 AP1000 新建项目进入执行）；合计约 24.7 亿加元"}
+    ev_ebitda: {value: 28, kind: assumption, source: "市场按核电复兴的核心资产定价（2026 年初的水平）"}
+    net_debt: {value: 1.69B, kind: fact, source: "同熊市"}
+    diluted_shares: {value: 435.6M, kind: fact, source: "同熊市"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年 2 月 12 日财报给出的 2027 年铀平均实现价格指引中值不低于 2026 年（约 93.5 加元/磅）", p: 70%}
+  bull_if: {event: "2027 年底前美国至少一座新的 Westinghouse AP1000 反应堆签订确定合同（非框架协议），且铀长期价格保持在 100 美元/磅以上", p: 25%}
+
+bands:
+  - {high: 28, label: 明显悲观}
+  - {low: 35, high: 65, label: 基准区间}
+  - {low: 68, high: 90, label: 需验证区间}
+  - {low: 95, high: 120, label: 牛市定价}
+  - {low: 130, label: 全面成功}
+
+sensitivity: [ebitda, ev_ebitda]
+
+watch:
+  - 2027 年 2 月 12 日财报：2026 年全年调整后 EBITDA（估计约 17.6 亿加元）与 2027 年交付量、实现价格、Westinghouse 份额指引
+  - 铀现货（11 月约 90 美元/磅）与长期价格（约 96–99 美元/磅）
+  - Key Lake 检修后的恢复情况与单位成本（第三季度生产现金成本升至 40.73 加元/磅）
+  - Westinghouse：美韩 1,200 亿美元框架能否变成确定合同，波兰与其他欧洲项目进度
+  - 加元兑美元汇率：每变动 5%，美元口径的价值约变动 5%
+
+invalidation:
+  - 铀长期价格跌破 80 美元/磅
+  - 美国 AP1000 新建计划被取消或长期搁置
+  - Cigar Lake 或 McArthur River 出现重大停产
+
+notes:
+  conclusion: 首次建立估值。Cameco 是盈利的铀矿与核燃料公司，并持有 Westinghouse 49%；股价从 1 月约 135 美元跌到约 64 美元，主要来自市场情绪、加息与 AI 板块回调，而铀价本身仍处高位。现价接近基准，需要实现价格上升与 Westinghouse 新订单来兑现。
+  thesis: EBITDA ≈ 铀交付量 × 实现价格 − 成本 + 燃料服务 + Westinghouse 49% 份额；实现价格因长期合同而滞后于市场价格
+  rating: hold
+
+narratives:
+  bear: 铀价回落、交付量偏低，Westinghouse 没有新的确定订单；市场按周期低位给约 14 倍 EBITDA。
+  base: 长期合同逐步把实现价格推高，Key Lake 恢复正常，Westinghouse 稳定增长；约 20 倍 EBITDA。
+  bull: 铀长期价格突破 100 美元，美国 AP1000 新建项目签约，市场重新按核电复兴核心资产给约 28 倍。
