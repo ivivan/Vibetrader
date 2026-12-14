@@ -236,3 +236,76 @@ def test_tree_p_outside_range_is_error(vf):
     r = evaluate(replace(vf, probabilities=None, probability_tree=_tree(1.2, 0.35)), 72.0, TODAY, TODAY)
     assert any("probability_tree: p must be between 0% and 100%" in m for m in _levels(r, "error"))
     assert r.weighted is None
+
+
+def _fact(item, value, end=date(2026, 6, 30)):
+    from vibetrader.models import Fact
+
+    return Fact("RKLB", 1, item, value, end, "10-Q", "a", date(2026, 8, 8), "tag")
+
+
+def _with_rate(tmp_path, rate):
+    text = FIXTURE.read_text(encoding="utf-8")
+    for m in ("6", "10", "14"):
+        text = text.replace(f"    ev_sales: {m}\n", f"    ev_sales: {m}\n    discount_rate: {rate}\n")
+    f = tmp_path / "valuation.yaml"
+    f.write_text(text, encoding="utf-8")
+    return load_valuation(f)
+
+
+REVENUE_NOW = {"revenue_ttm": _fact("revenue_ttm", 0.77e9)}
+
+
+def test_cash_check_uses_file_rate(tmp_path):
+    from vibetrader.valuation.cashcheck import required_margin
+
+    r = evaluate(_with_rate(tmp_path, "12%"), 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=4.93)
+    c = r.cash["base"]
+    assert c.rate == pytest.approx(0.12) and not c.rate_is_default
+    assert c.margin == pytest.approx(required_margin(3.4e9 * 10, 3.4e9, r.growth["base"], 0.12))
+    assert r.cash_note is None and r.tnx == 4.93
+
+
+def test_cash_check_default_rate_from_tnx(tmp_path):
+    for vf in (load_valuation(FIXTURE), _with_rate(tmp_path, 0)):
+        r = evaluate(vf, 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=4.93)
+        assert r.cash["bear"].rate == pytest.approx(0.1193) and r.cash["bear"].rate_is_default
+
+
+def test_cash_check_skipped_without_rate(vf):
+    r = evaluate(vf, 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=None)
+    assert r.cash == {} and r.cash_note == "rate"
+    assert _levels(r, "error") == []
+
+
+def test_cash_check_needs_revenue_facts_and_growth(vf):
+    assert evaluate(vf, 72.0, TODAY, TODAY, facts={}, tnx=4.93).cash_note == "facts"
+    soon = replace(vf, target_year=2026)
+    assert evaluate(soon, 72.0, TODAY, TODAY, facts=REVENUE_NOW, tnx=4.93).cash_note == "too_close"
+
+
+def test_cash_check_skipped_for_yield_model(tmp_path):
+    case = (
+        "{balance: 70B, yield_rate: 3.5%, payout_share: 60%, other_income: 0.3B, operating_costs: 0.6B,"
+        " ev_ebitda: 15, net_debt: -2B, diluted_shares: 270M}"
+    )
+    f = tmp_path / "valuation.yaml"
+    f.write_text(
+        f"ticker: CRCL\nas_of: 2026-12-12\nmodel: yield_ebitda\ntarget_year: 2027\nscenarios:\n"
+        f"  bear: {case}\n  base: {case}\n  bull: {case}\n",
+        encoding="utf-8",
+    )
+    r = evaluate(load_valuation(f), 44.0, date(2026, 12, 11), date(2026, 12, 12), facts=REVENUE_NOW, tnx=4.93)
+    assert r.cash == {} and r.cash_note == "model"
+
+
+def test_cash_check_fcf_now_and_high_margin_warning(vf):
+    facts = {
+        "revenue_ttm": _fact("revenue_ttm", 4.9e9),
+        "operating_cash_flow_ttm": _fact("operating_cash_flow_ttm", 0.5e9),
+        "capex_ttm": _fact("capex_ttm", 0.1e9),
+        "sbc_ttm": _fact("sbc_ttm", 0.1e9),
+    }
+    r = evaluate(vf, 72.0, TODAY, TODAY, facts=facts, tnx=4.93)
+    assert r.fcf_now == (pytest.approx(0.3 / 4.9), date(2026, 6, 30))
+    assert any("free-cash-flow margin" in m and "bull" in m for m in _levels(r, "warning"))

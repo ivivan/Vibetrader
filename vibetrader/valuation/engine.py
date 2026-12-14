@@ -9,6 +9,13 @@ from datetime import date
 import pandas as pd
 
 from vibetrader.models import Fact
+from vibetrader.valuation.cashcheck import (
+    DEFAULT_PREMIUM,
+    HIGH_MARGIN,
+    LONG_RUN_GROWTH,
+    fcf_margin_now,
+    required_margin,
+)
 from vibetrader.valuation.models import MODELS, implied, value_per_share
 from vibetrader.valuation.params import SCENARIOS, Band, ValuationFile
 
@@ -23,6 +30,18 @@ DEFAULT_LABELS = ("悲观定价", "合理区间", "需验证区间", "充分乐�
 class Check:
     level: str  # "error" | "warning" | "info"
     message: str
+
+
+@dataclass(frozen=True)
+class CashCheck:
+    """Lasting free-cash-flow margin a scenario's value requires (a check only)."""
+
+    margin: float
+    rate: float
+    rate_is_default: bool  # True: 10-year Treasury + DEFAULT_PREMIUM, the file gave no usable rate
+
+
+REVENUE_MODELS = ("ev_sales", "risk_adjusted_revenue")  # models with a target-year revenue
 
 
 @dataclass
@@ -47,6 +66,11 @@ class ValuationResult:
     share_change: dict[str, float] = field(default_factory=dict)  # diluted shares in file vs outstanding now
     revenue_now: Fact | None = None
     shares_now: Fact | None = None
+    # cash-flow check: per scenario; empty with cash_note = "model" | "facts" | "too_close" | "rate" when skipped
+    cash: dict[str, CashCheck] = field(default_factory=dict)
+    cash_note: str | None = None
+    fcf_now: tuple[float, date] | None = None  # today's free-cash-flow margin (12 months) and its period end
+    tnx: float | None = None  # 10-year Treasury yield in percent, as passed in (for the default-rate label)
 
     def value(self, scenario: str) -> float:
         return float(self.scenarios.set_index("scenario").loc[scenario, "value"])
@@ -177,6 +201,47 @@ def _reality(vf: ValuationFile, facts: dict[str, Fact], checks: list[Check]):
     return growth, shares, revenue, outstanding
 
 
+def _cash_check(
+    vf: ValuationFile,
+    growth: dict[str, float],
+    facts: dict[str, Fact],
+    tnx: float | None,
+    checks: list[Check],
+) -> tuple[dict[str, CashCheck], str | None]:
+    """Required lasting free-cash-flow margin per scenario; ({}, reason) when it cannot be computed."""
+    if vf.model not in REVENUE_MODELS:
+        return {}, "model"
+    if "revenue_ttm" not in facts:
+        return {}, "facts"
+    if not growth:
+        return {}, "too_close"
+    out = {}
+    for s in SCENARIOS:
+        i = vf.inputs(s)
+        if s not in growth or "ev_sales" not in i:
+            continue
+        rate, default = i.get("discount_rate", 0.0), False
+        if rate <= LONG_RUN_GROWTH:
+            if tnx is None:
+                continue
+            rate, default = tnx / 100 + DEFAULT_PREMIUM, True
+        value = i["revenue"] * i["ev_sales"] + i.get("segment_revenue", 0.0) * i.get("segment_ev_sales", 0.0)
+        margin = required_margin(value, i["revenue"], growth[s], rate, i.get("segment_revenue", 0.0))
+        out[s] = CashCheck(margin, rate, default)
+    if not out:
+        return {}, "rate" if tnx is None else "too_close"
+    high = [f"{s} needs a lasting {c.margin:.0%}" for s, c in out.items() if c.margin > HIGH_MARGIN]
+    if high:
+        checks.append(
+            Check(
+                "warning",
+                f"cash-flow check: {', '.join(high)} free-cash-flow margin"
+                f" (few companies keep more than {HIGH_MARGIN:.0%})",
+            )
+        )
+    return out, None
+
+
 def evaluate(
     vf: ValuationFile,
     price: float | None,
@@ -184,6 +249,7 @@ def evaluate(
     today: date,
     what_if: bool = False,
     facts: dict[str, Fact] | None = None,
+    tnx: float | None = None,
 ) -> ValuationResult:
     """`what_if`: `price` is a hypothetical, not a close; the report labels it so."""
     checks: list[Check] = []
@@ -217,6 +283,7 @@ def evaluate(
 
     probs = _probabilities(vf, checks)
     growth, share_change, revenue_now, shares_now = _reality(vf, facts or {}, checks)
+    cash, cash_note = _cash_check(vf, growth, facts or {}, tnx, checks)
     weighted = sum(probs[s] * values[s] for s in SCENARIOS) if probs and complete else None
 
     if price_date is not None:
@@ -269,4 +336,8 @@ def evaluate(
         share_change=share_change,
         revenue_now=revenue_now,
         shares_now=shares_now,
+        cash=cash,
+        cash_note=cash_note,
+        fcf_now=fcf_margin_now(facts or {}),
+        tnx=tnx,
     )
