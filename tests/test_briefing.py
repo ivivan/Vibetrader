@@ -174,3 +174,14 @@ def test_earnings_since_missing_numbers_shown_as_dash():
     today_report = pd.DataFrame([_ev(date(2026, 12, 11), -0.05)])
     df, _ = earnings_since(today_report, date(2026, 9, 23), date(2026, 12, 11))
     assert df.iloc[0]["EPS 实际"] == "—" and df.iloc[0]["EPS 预期"] == -0.05
+
+
+def test_position_in_band_gap_not_quoted_twice():
+    from vibetrader.valuation.briefing import _position
+    from vibetrader.valuation.engine import evaluate
+
+    vf = load_valuation(Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml")
+    r = evaluate(vf, 92.0, date(2026, 9, 22), date(2026, 9, 23))
+    assert _position(r) == "价格介于「需验证区间」与「牛市定价」之间，最接近牛市情景"
+    r = evaluate(vf, 50.0, date(2026, 9, 22), date(2026, 9, 23))
+    assert _position(r) == "价格带「基准区间」，最接近基准情景"

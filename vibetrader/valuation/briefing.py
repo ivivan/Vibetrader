@@ -221,9 +221,10 @@ class ChangesView:
 
 
 def _position(r: ValuationResult) -> str:
-    band = r.band or MISSING
     closest = SCENARIO_LABELS.get(r.closest, MISSING) if r.closest else MISSING
-    return f"价格带「{band}」，最接近{closest}情景"
+    if r.band and r.band.startswith(("介于", "低于", "高于")):  # already a phrase: 介于「A」与「B」之间
+        return f"价格{r.band}，最接近{closest}情景"
+    return f"价格带「{r.band or MISSING}」，最接近{closest}情景"
 
 
 def render_briefing(v: ChangesView) -> str:
