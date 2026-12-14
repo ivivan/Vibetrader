@@ -1,0 +1,59 @@
+# HOOD 估值参数。数字由以下命令重算：python -m vibetrader.valuation HOOD
+# 2026-12-14 由 proposals/2026-12-14-proposal.md 建立（2026-12-14 本人批准：全部内容）。
+ticker: HOOD
+as_of: 2026-12-14
+model: ev_sales
+target_year: 2027
+price: {value: 67.13, kind: fact, source: "12 月 11 日收盘价（Yahoo，本地数据库）", date: 2026-12-11}
+
+scenarios:
+  bear:
+    revenue: {value: 5.2B, kind: assumption, source: "2027 年收入与 2026 年估计约 52 亿美元持平：加密货币交易继续低迷、降息压低利息收入、散户交易降温"}
+    ev_sales: {value: 3.6, kind: assumption, source: "EBITDA 利润率 45% × 8 倍；现金流检验：收入不增长时 3.6 倍已需要长期 33% 的自由现金流率（2026 年前三季度净利润率 37%）"}
+    net_debt: {value: -3.6B, kind: fact, source: "10-Q（2026-09-30）：公司现金 58.29 亿美元 − 0% 可转债 22 亿美元（转股价 174.42 美元，三个情景都低于转股价，按债务计）；信用卡信托的资产支持票据只由信用卡应收款偿还，不计入"}
+    diluted_shares: {value: 915M, kind: assumption, source: "A 类 7.93 亿 + B 类 1.08 亿 = 9.01 亿股；第三季度稀释加权 9.11 亿；回购大致抵消股权激励，取 9.15 亿"}
+  base:
+    revenue: {value: 6.2B, kind: consensus, source: "2027 年一致预期约 63 亿美元（WallStreetZen，单位有误但约为 63 亿），略保守取 62 亿，比 2026 年增长约 19%"}
+    ev_sales: {value: 7.0, kind: assumption, source: "EBITDA 利润率 50%（第三季度调整后 57%，减去约 7% 股权激励）× 14 倍；现金流检验需要长期约 39% 的自由现金流率，与目前净利润率相当"}
+    net_debt: {value: -3.6B, kind: fact, source: "同熊市"}
+    diluted_shares: {value: 915M, kind: assumption, source: "同熊市"}
+  bull:
+    revenue: {value: 7.3B, kind: assumption, source: "一致预期上限约 73 亿美元：预测市场、银行与 Trump 账户放量，加密货币交易回暖"}
+    ev_sales: {value: 13.2, kind: assumption, source: "EBITDA 利润率 55% × 24 倍（市场重新按高增长金融平台定价）；需要长期 44% 的自由现金流率，这是牛市的规模效应假设"}
+    net_debt: {value: -3.6B, kind: fact, source: "同熊市"}
+    diluted_shares: {value: 915M, kind: assumption, source: "同熊市"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年上半年收入同比增长 10% 以上（2027 年 8 月第二季度财报可核实）", p: 65%}
+  bull_if: {event: "2027 年全年收入超过 70 亿美元", p: 25%}
+
+bands:
+  - {high: 25, label: 明显悲观}
+  - {low: 30, high: 55, label: 基准区间}
+  - {low: 60, high: 95, label: 需验证区间}
+  - {low: 100, high: 125, label: 牛市定价}
+  - {low: 140, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+watch:
+  - 2027 年 2 月 10 日财报：2026 年第四季度收入与 2027 年费用指引
+  - 每月运营数据：净存入资金、平台资产、加密货币与期权交易量、预测市场合约数
+  - 利息收入：降息对现金归集与融资融券利息的影响，融资融券余额（第三季度 221 亿美元）
+  - 信用卡贷款增长与坏账准备
+  - 监管：预测市场与加密货币相关的法规变化
+
+invalidation:
+  - 2027 年上半年收入同比下降
+  - 净存入资金连续两个季度年化增长低于 5%
+  - 预测市场业务被监管禁止或大幅限制
+
+notes:
+  conclusion: 首次建立估值。Robinhood 已高度盈利，2026 年加密货币交易大跌拖累增长，股价从 1 月约 124 美元跌到约 67 美元；现价高于基准，处于需验证区间：要支撑现价，2027 年收入需要明显高于一致预期，或市场重新给出更高倍数。
+  thesis: 收入 ≈ 交易收入（期权、股票、加密货币、预测市场）+ 利息收入（融资融券、客户现金、信用卡）+ 订阅与其他；利润率高，价值取决于交易活跃度和平台资产增长
+  rating: hold
+
+narratives:
+  bear: 加密货币低迷、降息与散户降温叠加，2027 年收入持平；市场按普通券商给约 8 倍 EBITDA。
+  base: 期权、股票与预测市场继续增长，利息收入稳定，2027 年收入约 62 亿美元；估值约 14 倍 EBITDA。
+  bull: 加密货币回暖，预测市场、银行与 Trump 账户放量，2027 年收入约 73 亿美元；市场重新给出高增长平台估值。
