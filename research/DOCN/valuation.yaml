@@ -1,0 +1,59 @@
+# DOCN 估值参数。数字由以下命令重算：python -m vibetrader.valuation DOCN
+# 2026-12-15 由 proposals/2026-12-15-proposal.md 建立（2026-12-15 本人批准：全部内容）。
+ticker: DOCN
+as_of: 2026-12-15
+model: ev_sales
+target_year: 2027
+price: {value: 75.55, kind: fact, source: "12 月 14 日收盘价（Yahoo，本地数据库）", date: 2026-12-14}
+
+scenarios:
+  bear:
+    revenue: {value: 1.65B, kind: assumption, source: "2027 年收入比 2026 年指引约 12.1 亿美元增长约 36%：AI 客户用量波动、新机房上线延后，远低于公司 60% 以上的指引"}
+    ev_sales: {value: 3.5, kind: assumption, source: "按资本密集的普通云主机公司定价；现金流检验见提案"}
+    net_debt: {value: 0.6B, kind: assumption, source: "10-Q（2026-09-30）：融资租赁与设备融资 9.24 亿 −（现金 6.66 亿 − 12 月到期的 2026 年可转债 3.12 亿）≈ 5.7 亿，加第四季度新增设备融资，取 6 亿；2030 年可转债 1.53 亿美元转股价 39.17 美元，远低于股价，按股份计"}
+    diluted_shares: {value: 131M, kind: assumption, source: "公司第四季度完全稀释股数指引 1.28–1.29 亿（含 2030 年可转债约 391 万股与员工股权），熊市再加约 1.5% 融资稀释"}
+  base:
+    revenue: {value: 1.95B, kind: guidance, source: "公司 2027 年收入增长指引 60% 以上：2026 年指引 12.08–12.11 亿 × 1.6 ≈ 19.3 亿，取 19.5 亿"}
+    ev_sales: {value: 5.5, kind: assumption, source: "高速增长的 AI 推理云；调整后 EBITDA 利润率约 42%，但设备投入大；现金流检验见提案"}
+    net_debt: {value: 0.6B, kind: assumption, source: "同熊市"}
+    diluted_shares: {value: 130M, kind: assumption, source: "公司指引 1.28–1.29 亿，加股权激励"}
+  bull:
+    revenue: {value: 2.25B, kind: assumption, source: "AI 客户年化收入（第三季度 3.76 亿，+288%）继续高速增长，2027 年收入增长约 86%"}
+    ev_sales: {value: 8, kind: assumption, source: "市场按 AI 原生云的龙头定价（2026 年年中的水平）"}
+    net_debt: {value: 0.6B, kind: assumption, source: "同熊市"}
+    diluted_shares: {value: 129M, kind: assumption, source: "公司指引上限，无新增融资"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年 2 月 23 日财报给出的 2027 年收入增长指引不低于 50%", p: 70%}
+  bull_if: {event: "2027 年任一季度收入同比增长超过 75%，且全年调整后自由现金流率不低于 15%", p: 25%}
+
+bands:
+  - {high: 40, label: 明显悲观}
+  - {low: 50, high: 80, label: 基准区间}
+  - {low: 85, high: 110, label: 需验证区间}
+  - {low: 115, high: 145, label: 牛市定价}
+  - {low: 160, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+watch:
+  - 2027 年 2 月 23 日财报：第四季度收入是否达到 3.48–3.51 亿美元（+44–45%），以及 2027 年收入与现金流指引
+  - 年化收入（第三季度 12.85 亿）与单季新增年化收入（第三季度创纪录 1.60 亿）
+  - AI 客户年化收入与大客户集中度（年付 100 万美元以上客户占收入 30%）
+  - 设备融资与租赁的增长速度：融资租赁负债 9.24 亿美元，设备融资额度最高 10.25 亿
+  - 调整后自由现金流率（2026 年指引 20–22%）与股权激励（近 12 个月约收入的 10%）
+
+invalidation:
+  - 2027 年收入增长指引低于 40%
+  - 主要 AI 客户流失或年化收入连续两个季度下降
+  - 为采购设备再次大规模发行股票（超过 10 亿美元）
+
+notes:
+  conclusion: 首次建立估值。DigitalOcean 从中小企业云主机转型为 AI 推理云，收入增长连续加速至 40%，公司预计 2027 年增长 60% 以上；但增长靠大量借租设备支撑。现价约 76 美元接近基准，相当于完全兑现公司指引。
+  thesis: 收入 ≈ 传统云主机（中小企业）+ AI 推理与智能体平台（按用量计费）；价值取决于 AI 收入增长能否持续，以及设备投入能否在扣除租赁与股权激励后留下现金
+  rating: hold
+
+narratives:
+  bear: AI 客户用量波动、新机房延后，2027 年收入只增长约 36%；市场按资本密集的云主机公司给约 3.5 倍收入。
+  base: 达到公司指引，2027 年收入约 19.5 亿美元；估值约 5.5 倍收入。
+  bull: AI 客户继续爆发，收入增长约 86%，现金流保持健康；市场重新按 AI 原生云龙头给约 8 倍收入。
