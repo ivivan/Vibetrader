@@ -388,7 +388,7 @@ def tree_lines(vf: ValuationFile, result: ValuationResult) -> list[str]:
 
 
 CASH_SKIP = {
-    "facts": "还没有财报收入数据（运行 python -m vibetrader.update）。",
+    "facts": "还没有 SEC 财报收入数据，因此跳过：美国公司运行 python -m vibetrader.update 即可获取；按国际会计准则报告的外国公司没有这项数据。",
     "too_close": "目标年度离最新财报不足一年，无法计算增长。",
     "rate": "没有可用的折现率（参数文件未给出且没有 10 年期美债数据）。",
 }

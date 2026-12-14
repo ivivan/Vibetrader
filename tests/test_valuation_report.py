@@ -306,7 +306,9 @@ def test_cash_lines_skip_reasons(vf):
     r = evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23), facts=_sample_facts(), tnx=None)
     assert cash_lines(vf, r) == ["没有可用的折现率（参数文件未给出且没有 10 年期美债数据）。"]
     r = evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23))
-    assert cash_lines(vf, r) == ["还没有财报收入数据（运行 python -m vibetrader.update）。"]
+    assert cash_lines(vf, r) == [
+        "还没有 SEC 财报收入数据，因此跳过：美国公司运行 python -m vibetrader.update 即可获取；按国际会计准则报告的外国公司没有这项数据。"
+    ]
 
 
 def test_cash_lines_explain_missing_today_margin(vf):
