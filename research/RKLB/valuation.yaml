@@ -1,15 +1,15 @@
 # RKLB valuation parameters. Numbers recomputed by: python -m vibetrader.valuation RKLB
-# Updated 2026-12-12 from proposals/2026-12-12-proposal.md (approved 2026-12-13; bands lowered as suggested there).
+# Updated 2026-12-14 from proposals/2026-12-14-proposal.md (approved 2026-12-14: all changes).
 ticker: RKLB
-as_of: 2026-12-12
+as_of: 2026-12-14
 model: ev_sales
 target_year: 2028
-price: {value: 56.67, kind: fact, source: "12/10 close (Yahoo, local store)", date: 2026-12-10}
+price: {value: 55.84, kind: fact, source: "12/11 close (Yahoo, local store)", date: 2026-12-11}
 
 scenarios:
   bear:
     revenue: {value: 1.2B, kind: assumption, source: "2028 Rocket Lab own business = 2.2B combined − Iridium 1.0B; Neutron slips again"}
-    ev_sales: 6
+    ev_sales: {value: 4, kind: assumption, source: "bear grows ~15%/yr: at 6x the cash-flow check needs a lasting 37% core FCF margin; 4x needs 25%"}
     segment_revenue: {value: 1.0B, kind: assumption, source: "Iridium 2028; Q3-2026 run-rate 0.98B, ~1%/yr"}
     segment_ev_sales: {value: 5, kind: assumption, source: "Iridium below deal price (8.1x sales / 14.7x op. EBITDA incl. control premium)"}
     net_debt: {value: 1.23B, kind: assumption, source: "pro-forma: 10-Q cash+securities 4.70B − Iridium cash 2.86B − fees 0.10B − Iridium term loans 1.775B − burn 1.2B to end-2028"}
@@ -18,7 +18,7 @@ scenarios:
     years: {value: 1, kind: assumption, source: "a 2028 forward multiple is what the market pays at end-2027; discount one year to today"}
   base:
     revenue: {value: 1.9B, kind: assumption, source: "2028 own business ~1.9B (2027 consensus 1.34B; Neutron 2027 debut); unchanged"}
-    ev_sales: 10
+    ev_sales: {value: 8, kind: assumption, source: "at 10x the core needs a lasting 27% FCF margin (above any listed aerospace peer); 8x needs 22%"}
     segment_revenue: {value: 1.1B, kind: assumption, source: "Iridium 2028; run-rate 0.98B growing ~5%/yr; unchanged"}
     segment_ev_sales: {value: 6.5, kind: assumption, source: "deal price 8.1x sales less a typical ~25% control premium"}
     net_debt: {value: 0.63B, kind: assumption, source: "pro-forma as bear, burn 0.6B to end-2028"}
@@ -27,7 +27,7 @@ scenarios:
     years: {value: 1, kind: assumption, source: "as bear"}
   bull:
     revenue: {value: 3.25B, kind: assumption, source: "2028 own business = 4.4B combined − Iridium 1.15B; Neutron cadence one year later than prior bull"}
-    ev_sales: 14
+    ev_sales: {value: 14, kind: assumption, source: "unchanged; needs 38% core margin: bull deliberately assumes exceptional reusable-launch economics"}
     segment_revenue: {value: 1.15B, kind: assumption, source: "Iridium 2028; ~8%/yr (Q3-2026 growth rate) kept"}
     segment_ev_sales: {value: 8, kind: assumption, source: "the deal price (8.1x) proves right: spectrum + defense synergies"}
     net_debt: {value: 0.23B, kind: assumption, source: "pro-forma as bear, burn 0.2B to end-2028"}
@@ -35,7 +35,9 @@ scenarios:
     discount_rate: {value: 12%, kind: assumption, source: "as bear"}
     years: {value: 1, kind: assumption, source: "as bear"}
 
-probabilities: {bear: 30%, base: 45%, bull: 25%}
+probability_tree:
+  avoid_bear: {event: "Neutron 2027 年底前完成首飞", p: 60%}
+  bull_if: {event: "Neutron 2028 年完成至少 3 次发射（公司计划的第二年节奏）", p: 30%}
 
 bands:
   - {high: 20, label: 明显悲观}
@@ -59,7 +61,7 @@ invalidation:
   - Iridium 交割前再进行超过 $10 亿的股权融资
 
 notes:
-  conclusion: 方法修正：Iridium 按电信资产单独估值（不再借用 Rocket Lab 的成长倍数），2028 价值折回今天一年，并给三情景加权。收入假设不变，基准降至约 $30，现价 $56.67 介于基准与牛市之间、更接近牛市，仍在为 Neutron 成功付钱。
+  conclusion: 概率改由两个 Neutron 事件推出（熊 40% · 基准 42% · 牛 18%）；新的现金流检验显示熊市与基准倍数要求的长期现金利润率过高，熊市 6→4 倍、基准 10→8 倍。加权约 $27，现价约 $56 仍需 Neutron 按时成功并进入发射节奏。
   thesis: 收入 ≈ 已交付业务 + 订单积压转化 + 新项目商业化 + 并购并表
   rating: hold
 
