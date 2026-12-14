@@ -1,7 +1,7 @@
 # CRCL valuation parameters. Numbers recomputed by: python -m vibetrader.valuation CRCL
-# Created 2026-12-13 from proposals/2026-12-13-proposal.md (approved 2026-12-13: base 15x, suggested bands).
+# Updated 2026-12-14 from proposals/2026-12-14-proposal.md (approved 2026-12-14).
 ticker: CRCL
-as_of: 2026-12-13
+as_of: 2026-12-14
 model: yield_ebitda
 target_year: 2027
 price: {value: 44.08, kind: fact, source: "12/11 close (Yahoo, local store)", date: 2026-12-11}
@@ -38,7 +38,9 @@ scenarios:
     net_debt: {value: -2.84B, kind: assumption, source: "base net cash + 1.02B cash backing Circle's own corporate-held stablecoins"}
     diluted_shares: {value: 275M, kind: assumption, source: "Q3 diluted 268M + Tazapay at a higher share price"}
 
-probabilities: {bear: 30%, base: 50%, bull: 20%}
+probability_tree:
+  avoid_bear: {event: "2027 年 USDC 平均流通量保持在 $700 亿以上", p: 70%}
+  bull_if: {event: "2027 年 USDC 平均流通量达到 $950 亿以上，且 3 个月美债收益率全年平均不低于 4%", p: 25%}
 
 bands:
   - {high: 15, label: 明显悲观}
@@ -62,7 +64,7 @@ invalidation:
   - Coinbase 合作协议重谈，Circle 保留的比例明显下降
 
 notes:
-  conclusion: Circle 的利润几乎全部来自 USDC 储备利息，扣掉分给渠道的约 62% 和成本后，利润对 USDC 规模和利率非常敏感。现价介于基准与牛市之间、更接近基准，要求 USDC 恢复增长或利率维持高位。
+  conclusion: Circle 的利润几乎全部来自 USDC 储备利息，扣掉分给渠道的约 62% 和成本后，利润对 USDC 规模和利率非常敏感。概率改由两个事件推出（USDC 守住 $700 亿 70%；在此基础上 USDC ≥ $950 亿且利率 ≥ 4% 25%）。现价介于基准与牛市之间、更接近基准，要求 USDC 恢复增长或利率维持高位。
   thesis: 利润 ≈ USDC 存量 × 短端收益率 × 公司保留比例 − 运营成本
   rating: hold
 
