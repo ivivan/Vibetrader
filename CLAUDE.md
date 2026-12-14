@@ -71,7 +71,9 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   All arithmetic is Python; narrative comes only from the file. Models A `ev_ebitda`, A′ `yield_ebitda`
   (EBITDA built from balance × yield × (1 − payout) + other income − costs, e.g. CRCL), B `ev_sales` (optional
   `segment_*` second business at its own multiple, e.g. RKLB + Iridium), C `risk_adjusted_revenue`; implied expectation
-  solves inputs that enter linearly. The owner's reports are
+  solves inputs that enter linearly. Optional `probability_tree` (avoid_bear, bull_if: event + p) gives the
+  probabilities (bear = 1 − p₁, bull = p₁p₂). `valuation/cashcheck.py`: per scenario, the lasting free-cash-flow margin
+  the value requires (check only; revenue models; growth fades to 3% over 10 years; warning above 25%). The owner's reports are
   `reports/<date>-valuation.md`; generated ones are `<date>-recompute.md` (never overwrite the owner's).
   Tickers with a valuation file join the price/event update. The `scenario-valuation` skill
   (`.claude/skills/`) is the method for parameter proposals: propose YAML diffs + `changelog.md` rows, the owner
@@ -83,11 +85,14 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   `data/filings/<T>/`; `market/filing_text.py`, `Service.filing_text`), `--file <yaml>` (recompute a proposal).
   Proposals live in `research/<T>/proposals/` and need the owner's approval before `valuation.yaml` or
   `changelog.md` change; the skill has the steps. `config.MARKET_SERIES` (^TNX, ^IRX, ^VIX) are fetched like the
-  benchmarks but are not companies: no events, never in holdings or watchlist; evidence only, never auto-applied.
+  benchmarks but are not companies: no events, never in holdings or watchlist; evidence only, never auto-applied to
+  parameters (the one computed use: ^TNX + 7 points is the default rate inside the cash-flow check, which never
+  changes a value).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
-  short-term investments, debt, minority interest, quarterly and 12-month revenue) with form, filing and tag.
+  short-term investments, debt, minority interest, quarterly and 12-month revenue, 12-month operating cash flow,
+  capex and stock-based pay) with form, filing and tag.
   Fallback tags: the newest period wins, the preferred tag on a tie. Revenue prefers `Revenues` (the total) over contract revenue, which
   leaves out e.g. a stablecoin issuer's reserve interest. Fetched only for valuation tickers, after
   filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, or 30 days old). Facts are
