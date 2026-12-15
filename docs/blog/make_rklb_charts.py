@@ -56,8 +56,8 @@ def price_chart(prices, bands, price, price_day) -> str:
     lo, hi = 0.0, max(max(ys), max(bd.low or 0 for bd in bands)) * 1.08
     x0, x1 = prices[0][0], prices[-1][0]
     span = (x1 - x0).days or 1
-    X = lambda d: l + (d - x0).days / span * (w - l - r)  # noqa: E731
-    Y = lambda v: t + (hi - v) / (hi - lo) * (h - t - b)  # noqa: E731
+    X = lambda d: l + (d - x0).days / span * (w - l - r)
+    Y = lambda v: t + (hi - v) / (hi - lo) * (h - t - b)
     body = []
     for i, bd in enumerate(bands):  # price bands as recessive horizontal strips, labelled on the right
         top, bot = min(bd.high if bd.high is not None else hi, hi), bd.low if bd.low is not None else lo
@@ -84,7 +84,7 @@ def price_chart(prices, bands, price, price_day) -> str:
 def scenario_chart(rows, price, weighted) -> str:
     w, h, l, r, t = 860, 300, 150, 60, 90
     hi = max(max(v for _, v, _ in rows), price) * 1.45
-    X = lambda v: l + v / hi * (w - l - r)  # noqa: E731
+    X = lambda v: l + v / hi * (w - l - r)
     body, bar_h, gap = [], 34, 22
     bottom = t + len(rows) * (bar_h + gap) - gap
     for v, label, color, dash in [(price, f"Price ${price:.2f}", ORANGE, ""), (weighted, f"Weighted ${weighted:.2f}", TEXT2, "5,4")]:
@@ -106,8 +106,8 @@ def history_chart(points) -> str:
     w, h, l, r, t, b = 860, 380, 64, 40, 100, 50
     hi = max(max(p for *_, p in points), max(v for _, _, v, _, _ in points)) * 1.15
     n = len(points)
-    X = lambda i: l + 40 + i * (w - l - r - 80) / (n - 1)  # noqa: E731
-    Y = lambda v: t + (hi - v) / hi * (h - t - b)  # noqa: E731
+    X = lambda i: l + 40 + i * (w - l - r - 80) / (n - 1)
+    Y = lambda v: t + (hi - v) / hi * (h - t - b)
     body = []
     for v in range(0, int(hi) + 1, 20):
         body.append(f"<line x1='{l}' x2='{w - r}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='{GRID}'/>")
@@ -136,7 +136,7 @@ def history_chart(points) -> str:
 def cash_chart(rows, today) -> str:
     w, h, l, r, t, b = 860, 340, 64, 40, 80, 50
     lo, hi = min(today, 0) * 1.15, max(max(v for _, v in rows), 0.25) * 1.25
-    Y = lambda v: t + (hi - v) / (hi - lo) * (h - t - b)  # noqa: E731
+    Y = lambda v: t + (hi - v) / (hi - lo) * (h - t - b)
     bars = [*rows, ("Today", today)]
     bw, gap = 110, 70
     body = []
