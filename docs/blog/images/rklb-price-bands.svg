@@ -1,0 +1,47 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='860' height='440' viewBox='0 0 860 440' font-family='-apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
+<rect width='860' height='440' fill='#ffffff'/>
+<text x='24' y='32' font-size='18' font-weight='600' fill='#191919'>RKLB daily close in 2026, against our price bands</text>
+<text x='24' y='54' font-size='13' fill='#666666'>Bands come from the valuation file; the price sits in the &#x27;needs proof&#x27; band</text>
+<rect x='64' y='360.6' width='626' height='39.4' fill='#f3f3f3'/>
+<text x='698.0' y='384.3' font-size='11' fill='#666666' text-anchor='start' font-weight='400'>Clearly pessimistic</text>
+<rect x='64' y='321.1' width='626' height='29.6' fill='#e3eefb'/>
+<text x='698.0' y='339.9' font-size='11' fill='#666666' text-anchor='start' font-weight='400'>Base range</text>
+<rect x='64' y='281.7' width='626' height='29.6' fill='#f3f3f3'/>
+<text x='698.0' y='300.5' font-size='11' fill='#666666' text-anchor='start' font-weight='400'>Needs proof</text>
+<rect x='64' y='232.4' width='626' height='39.4' fill='#e3eefb'/>
+<text x='698.0' y='256.1' font-size='11' fill='#666666' text-anchor='start' font-weight='400'>Bull pricing</text>
+<rect x='64' y='80.0' width='626' height='122.8' fill='#f3f3f3'/>
+<text x='698.0' y='145.4' font-size='11' fill='#666666' text-anchor='start' font-weight='400'>Full success</text>
+<line x1='64' x2='690' y1='400.0' y2='400.0' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='404.0' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$0</text>
+<line x1='64' x2='690' y1='360.6' y2='360.6' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='364.6' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$20</text>
+<line x1='64' x2='690' y1='321.1' y2='321.1' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='325.1' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$40</text>
+<line x1='64' x2='690' y1='281.7' y2='281.7' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='285.7' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$60</text>
+<line x1='64' x2='690' y1='242.2' y2='242.2' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='246.2' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$80</text>
+<line x1='64' x2='690' y1='202.8' y2='202.8' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='206.8' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$100</text>
+<line x1='64' x2='690' y1='163.3' y2='163.3' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='167.3' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$120</text>
+<line x1='64' x2='690' y1='123.9' y2='123.9' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='127.9' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$140</text>
+<line x1='64' x2='690' y1='84.4' y2='84.4' stroke='#e7e7e7' stroke-width='1'/>
+<text x='56.0' y='88.4' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>$160</text>
+<text x='118.8' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Feb</text>
+<text x='169.9' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Mar</text>
+<text x='226.4' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Apr</text>
+<text x='281.2' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>May</text>
+<text x='337.8' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Jun</text>
+<text x='392.5' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Jul</text>
+<text x='449.1' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Aug</text>
+<text x='505.7' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Sep</text>
+<text x='560.4' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Oct</text>
+<text x='617.0' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Nov</text>
+<text x='671.7' y='418.0' font-size='11' fill='#666666' text-anchor='middle' font-weight='400'>Dec</text>
+<polyline points='64.0,250.1 69.5,245.9 71.3,230.3 73.1,234.2 75.0,236.1 76.8,232.7 82.3,226.6 84.1,229.2 85.9,218.9 87.7,221.0 89.6,210.1 96.9,224.2 98.7,226.8 100.5,226.5 102.3,224.7 107.8,241.3 109.6,228.4 111.5,225.3 113.3,231.0 115.1,242.1 120.6,253.8 122.4,239.7 124.2,255.8 126.1,269.2 127.9,257.4 133.4,250.4 135.2,257.9 137.0,262.7 138.8,269.8 140.7,267.0 148.0,262.2 149.8,253.2 151.6,249.0 153.4,260.2 158.9,261.5 160.7,262.0 162.6,261.5 164.4,256.7 166.2,263.7 171.7,260.0 173.5,261.7 175.3,258.2 177.2,261.9 179.0,261.7 184.5,259.0 186.3,264.1 188.1,258.1 189.9,265.2 191.8,265.1 197.2,259.4 199.1,245.0 200.9,263.0 202.7,258.1 204.5,267.4 210.0,265.9 211.8,269.7 213.7,256.3 215.5,269.9 217.3,279.8 222.8,286.8 224.6,273.3 226.4,270.8 228.3,266.4 235.6,266.5 237.4,269.2 239.2,263.8 241.0,268.4 242.9,265.8 248.3,260.7 250.2,257.6 252.0,254.8 253.8,236.4 255.6,232.8 261.1,223.6 262.9,229.1 264.8,222.4 266.6,233.1 268.4,242.8 273.9,237.7 275.7,245.0 277.5,248.1 279.4,237.3 281.2,244.6 286.7,241.6 288.5,244.7 290.3,233.0 292.1,245.0 294.0,192.0 299.4,168.6 301.3,168.1 303.1,155.1 304.9,138.6 306.7,153.9 312.2,141.3 314.0,148.9 315.9,135.2 317.7,152.6 319.5,132.2 326.8,117.6 328.6,103.7 330.5,108.0 332.3,117.0 337.8,158.6 339.6,156.8 341.4,173.8 343.2,163.4 345.1,182.9 350.5,175.8 352.4,186.5 354.2,192.8 356.0,173.6 357.8,198.1 363.3,184.5 365.1,193.6 367.0,187.0 368.8,188.5 376.1,202.2 377.9,212.4 379.7,231.5 381.6,240.9 383.4,233.3 388.9,206.7 390.7,199.5 392.5,202.6 394.3,201.9 401.6,216.4 403.5,235.5 405.3,235.6 407.1,237.2 408.9,240.2 414.4,248.7 416.2,244.6 418.1,249.7 419.9,267.2 421.7,266.6 427.2,270.3 429.0,263.7 430.8,262.4 432.7,262.0 434.5,274.0 440.0,268.0 441.8,274.0 443.6,284.4 445.4,272.4 447.3,271.9 452.7,261.1 454.6,253.1 456.4,252.4 458.2,250.8 460.0,236.6 465.5,242.1 467.3,242.2 469.2,239.9 471.0,242.0 472.8,241.7 478.3,238.1 480.1,243.9 481.9,250.4 483.8,256.1 485.6,256.9 491.1,265.3 492.9,268.0 494.7,269.5 496.5,266.8 498.4,273.0 503.8,273.9 505.7,276.7 507.5,275.5 509.3,274.1 511.1,273.3 518.4,270.1 520.3,275.6 522.1,277.8 523.9,275.8 529.4,276.6 531.2,274.7 533.0,274.4 534.9,266.2 536.7,272.6 542.2,262.2 544.0,258.0 545.8,261.3 547.6,254.8 549.5,254.1 554.9,257.6 556.8,262.5 558.6,262.6 560.4,261.0 562.2,254.2 567.7,256.0 569.5,252.0 571.4,258.2 573.2,265.1 575.0,265.5 580.5,270.4 582.3,273.3 584.1,283.3 586.0,291.0 587.8,299.7 593.3,298.7 595.1,299.6 596.9,294.1 598.7,299.0 600.6,296.3 606.0,293.9 607.9,285.0 609.7,284.4 611.5,283.4 613.3,292.1 618.8,297.3 620.6,292.6 622.5,296.7 624.3,309.3 626.1,295.3 631.6,283.9 633.4,276.3 635.2,269.5 637.1,273.6 638.9,278.6 644.4,286.9 646.2,291.4 648.0,295.3 649.8,299.4 651.7,310.4 657.1,302.1 659.0,309.3 660.8,307.3 664.4,299.7 669.9,293.0 671.7,285.2 673.6,284.5 675.4,281.4 677.2,289.7 682.7,292.5 684.5,287.3 686.3,285.5 688.2,288.2 690.0,289.9' fill='none' stroke='#257de0' stroke-width='2' stroke-linejoin='round'/>
+<circle cx='690.0' cy='289.9' r='4' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='680.0' y='317.9' font-size='12' font-weight='600' text-anchor='end' fill='#191919' stroke='#ffffff' stroke-width='4' paint-order='stroke'>$55.84 on Dec 11</text>
+</svg>

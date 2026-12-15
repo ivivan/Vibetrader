@@ -1,0 +1,30 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='860' height='340' viewBox='0 0 860 340' font-family='-apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
+<rect width='860' height='340' fill='#ffffff'/>
+<text x='24' y='32' font-size='18' font-weight='600' fill='#191919'>Cash-flow check: the lasting free-cash-flow margin each value requires</text>
+<text x='24' y='54' font-size='13' fill='#666666'>A check only, never mixed into the value. &#x27;Today&#x27; is the last 12 months from SEC filings</text>
+<line x1='64' x2='820' y1='263.3' y2='263.3' stroke='#e7e7e7'/>
+<text x='56.0' y='267.3' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>-40%</text>
+<line x1='64' x2='820' y1='223.5' y2='223.5' stroke='#e7e7e7'/>
+<text x='56.0' y='227.5' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>-20%</text>
+<line x1='64' x2='820' y1='183.7' y2='183.7' stroke='#e7e7e7'/>
+<text x='56.0' y='187.7' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>0%</text>
+<line x1='64' x2='820' y1='144.0' y2='144.0' stroke='#e7e7e7'/>
+<text x='56.0' y='148.0' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>20%</text>
+<line x1='64' x2='820' y1='104.2' y2='104.2' stroke='#e7e7e7'/>
+<text x='56.0' y='108.2' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>40%</text>
+<rect x='124' y='120.1' width='110' height='63.7' rx='4' fill='#257de0'/>
+<text x='179.0' y='112.1' font-size='13' fill='#191919' text-anchor='middle' font-weight='600'>32%</text>
+<text x='179.0' y='312.0' font-size='12' fill='#666666' text-anchor='middle' font-weight='400'>Bear</text>
+<rect x='304' y='129.1' width='110' height='54.6' rx='4' fill='#257de0'/>
+<text x='359.0' y='121.1' font-size='13' fill='#191919' text-anchor='middle' font-weight='600'>27%</text>
+<text x='359.0' y='312.0' font-size='12' fill='#666666' text-anchor='middle' font-weight='400'>Base</text>
+<rect x='484' y='100.7' width='110' height='83.0' rx='4' fill='#257de0'/>
+<text x='539.0' y='92.7' font-size='13' fill='#191919' text-anchor='middle' font-weight='600'>42%</text>
+<text x='539.0' y='312.0' font-size='12' fill='#666666' text-anchor='middle' font-weight='400'>Bull</text>
+<rect x='664' y='183.7' width='110' height='92.4' rx='4' fill='#9c9c9c'/>
+<text x='719.0' y='294.1' font-size='13' fill='#191919' text-anchor='middle' font-weight='600'>-46%</text>
+<text x='719.0' y='312.0' font-size='12' fill='#666666' text-anchor='middle' font-weight='400'>Today</text>
+<line x1='64' x2='820' y1='134.0' y2='134.0' stroke='#f47230' stroke-width='2' stroke-dasharray='5,4'/>
+<text x='820.0' y='110.0' font-size='12' fill='#191919' text-anchor='end' font-weight='600'>25% warning line:</text>
+<text x='820.0' y='126.0' font-size='12' fill='#666666' text-anchor='end' font-weight='400'>few companies sustain more</text>
+</svg>

@@ -1,0 +1,21 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='860' height='300' viewBox='0 0 860 300' font-family='-apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
+<rect width='860' height='300' fill='#ffffff'/>
+<text x='24' y='32' font-size='18' font-weight='600' fill='#191919'>Three scenarios for RKLB, per share</text>
+<text x='24' y='54' font-size='13' fill='#666666'>Probabilities come from two events: Neutron&#x27;s first flight (60%), then a launch cadence (30%)</text>
+<line x1='524.4' x2='524.4' y1='76' y2='242' stroke='#f47230' stroke-width='2' stroke-dasharray=''/>
+<text x='524.4' y='70.0' font-size='12' fill='#191919' text-anchor='middle' font-weight='600'>Price $55.84</text>
+<line x1='328.9' x2='328.9' y1='76' y2='242' stroke='#666666' stroke-width='2' stroke-dasharray='5,4'/>
+<text x='328.9' y='70.0' font-size='12' fill='#191919' text-anchor='middle' font-weight='600'>Weighted $26.69</text>
+<text x='138.0' y='105.0' font-size='13' fill='#191919' text-anchor='end' font-weight='600'>Bear</text>
+<text x='138.0' y='120.0' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>probability 40%</text>
+<rect x='150' y='90' width='63.0' height='34' rx='4' fill='#257de0'/>
+<text x='221.0' y='112.0' font-family='-apple-system, Segoe UI, Helvetica, Arial, sans-serif' font-size='12' fill='#191919' stroke='#ffffff' stroke-width='5' paint-order='stroke' font-weight='600'>$9.40</text>
+<text x='138.0' y='161.0' font-size='13' fill='#191919' text-anchor='end' font-weight='600'>Base</text>
+<text x='138.0' y='176.0' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>probability 42%</text>
+<rect x='150' y='146' width='173.9' height='34' rx='4' fill='#257de0'/>
+<text x='331.9' y='168.0' font-family='-apple-system, Segoe UI, Helvetica, Arial, sans-serif' font-size='12' fill='#191919' stroke='#ffffff' stroke-width='5' paint-order='stroke' font-weight='600'>$25.94</text>
+<text x='138.0' y='217.0' font-size='13' fill='#191919' text-anchor='end' font-weight='600'>Bull</text>
+<text x='138.0' y='232.0' font-size='11' fill='#666666' text-anchor='end' font-weight='400'>probability 18%</text>
+<rect x='150' y='202' width='448.3' height='34' rx='4' fill='#257de0'/>
+<text x='606.3' y='224.0' font-family='-apple-system, Segoe UI, Helvetica, Arial, sans-serif' font-size='12' fill='#191919' stroke='#ffffff' stroke-width='5' paint-order='stroke' font-weight='600'>$66.86</text>
+</svg>
