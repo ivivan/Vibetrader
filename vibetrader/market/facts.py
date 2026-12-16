@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, timedelta
 
 from vibetrader.models import Fact
@@ -155,6 +156,65 @@ def _ttm(doc: dict, ticker: str, cik: int, tag: str, item: str = "revenue_ttm") 
     return _fact(ticker, cik, item, fy["val"], fy, tag)
 
 
+PRIOR_SHARES_DAYS = range(300, 431)  # "about a year before" the latest cover page
+NINE_MONTH_DAYS = range(260, 291)
+HISTORY_QUARTERS = 10
+
+
+def _cover_total(rows: list[dict], latest: dict) -> float:
+    return sum(r["val"] for r in rows if r["end"] == latest["end"] and r.get("accn") == latest.get("accn"))
+
+
+def _prior_shares(doc: dict, ticker: str, cik: int) -> Fact | None:
+    """Cover-page share count (all classes) from about a year before the latest one: the share-growth red line."""
+    rows = doc.get("facts", {}).get("dei", {}).get("EntityCommonStockSharesOutstanding", {})
+    rows = [r for r in rows.get("units", {}).get("shares", []) if r.get("form") in FORMS and r.get("val")]
+    if not rows:
+        return None
+    latest_end = _day(max(r["end"] for r in rows))
+    old = [r for r in rows if (latest_end - _day(r["end"])).days in PRIOR_SHARES_DAYS]
+    if not old:
+        return None
+    pick = max(old, key=lambda x: (x["end"], x.get("filed", "")))
+    return _fact(
+        ticker,
+        cik,
+        "shares_outstanding_prior",
+        _cover_total(old, pick),
+        pick,
+        "dei:EntityCommonStockSharesOutstanding",
+    )
+
+
+def _quarter_history(doc: dict, ticker: str, cik: int, tag: str) -> list[Fact]:
+    """The latest fiscal quarters' revenue, newest first (revenue_q1 …). A fourth quarter is usually reported only
+    inside the annual report: derived as the year minus the first nine months."""
+    rows = [r for r in _rows(doc, "us-gaap", tag, "USD") if r.get("start")]
+    by_end: dict[str, Fact] = {}
+    for r in rows:
+        if _days(r) in QUARTER_DAYS:
+            by_end[r["end"]] = _fact(ticker, cik, "", r["val"], r, tag, start=True)
+    for y in (r for r in rows if _days(r) in YEAR_DAYS):
+        if y["end"] in by_end:
+            continue
+        nine = [r for r in rows if r["start"] == y["start"] and _days(r) in NINE_MONTH_DAYS]
+        if not nine:
+            continue
+        n = max(nine, key=lambda x: x["end"])
+        q4_start = (_day(n["end"]) + timedelta(days=1)).isoformat()
+        by_end[y["end"]] = _fact(
+            ticker,
+            cik,
+            "",
+            y["val"] - n["val"],
+            {**y, "start": q4_start},
+            f"{tag} (年度 − 前三季)",
+            start=True,
+        )
+    newest = sorted(by_end.values(), key=lambda f: f.period_end, reverse=True)[:HISTORY_QUARTERS]
+    return [replace(f, item=f"revenue_q{i}") for i, f in enumerate(newest, 1)]
+
+
 def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
     """Latest value per item; items a company does not report are left out. IFRS filers → []."""
     cik = int(doc.get("cik") or 0)
@@ -166,9 +226,11 @@ def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
     )
     for item, groups in INSTANT.items():
         found.append(_pick(item, [_instant(doc, ticker, cik, item, g) for g in groups]))
-    found.append(
-        _newest(_latest_quarter(doc, ticker, cik, "revenue_quarter", t, "USD") for t in REVENUE_TAGS)
-    )
+    quarter = _newest(_latest_quarter(doc, ticker, cik, "revenue_quarter", t, "USD") for t in REVENUE_TAGS)
+    found.append(quarter)
+    found.append(_prior_shares(doc, ticker, cik))
+    if quarter is not None:
+        found += _quarter_history(doc, ticker, cik, quarter.tag)
     found.append(_newest(_ttm(doc, ticker, cik, t) for t in REVENUE_TAGS))
     found += [_newest(_ttm(doc, ticker, cik, t, item) for t in tags) for item, tags in CASH_FLOW_TTM.items()]
     return [f for f in found if f is not None]

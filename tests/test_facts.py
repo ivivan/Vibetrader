@@ -18,7 +18,9 @@ def facts():
 
 
 def test_items_found(facts):
-    assert set(facts) == {
+    history = {i for i in facts if i == "shares_outstanding_prior" or i.removeprefix("revenue_q").isdigit()}
+    assert "revenue_q1" in history
+    assert set(facts) - history == {
         "shares_outstanding",
         "diluted_shares",
         "cash",
@@ -174,3 +176,79 @@ def test_sbc_prefers_cash_flow_tag_on_same_period(facts):
     }
     f = facts_by_item(parse_company_facts("RKLB", doc))["sbc_ttm"]
     assert f.tag == "ShareBasedCompensation" and f.value == pytest.approx(60e6)
+
+
+# --- history for red-line checks ----------------------------------------------------------------------------
+def _cover(end: str, val: float, accn: str) -> dict:
+    return {"end": end, "val": val, "accn": accn, "form": "10-Q", "filed": end}
+
+
+def _rev(start: str, end: str, val: float, form: str = "10-Q") -> dict:
+    return {"start": start, "end": end, "val": val, "accn": f"a-{end}", "form": form, "filed": end}
+
+
+def _doc(covers=(), revenue=()) -> dict:
+    return {
+        "cik": 1,
+        "facts": {
+            "dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": list(covers)}}},
+            "us-gaap": {"Revenues": {"units": {"USD": list(revenue)}}},
+        },
+    }
+
+
+def test_prior_share_count_about_a_year_earlier():
+    doc = _doc(
+        covers=[
+            _cover("2026-10-31", 600, "c3"),
+            _cover("2026-07-31", 590, "c2"),
+            _cover("2025-10-30", 500, "c1"),
+            _cover("2025-10-30", 20, "c1"),  # second share class on the same cover
+        ]
+    )
+    f = facts_by_item(parse_company_facts("X", doc))
+    assert f["shares_outstanding"].value == 600
+    assert f["shares_outstanding_prior"].value == 520
+    assert f["shares_outstanding_prior"].period_end == date(2025, 10, 30)
+
+
+def test_prior_share_count_absent_when_history_short():
+    doc = _doc(covers=[_cover("2026-10-31", 600, "c3"), _cover("2026-07-31", 590, "c2")])
+    assert "shares_outstanding_prior" not in facts_by_item(parse_company_facts("X", doc))
+
+
+QUARTERS = [
+    _rev("2025-01-01", "2025-03-31", 100),
+    _rev("2025-04-01", "2025-06-30", 110),
+    _rev("2025-07-01", "2025-09-30", 120),
+    _rev("2025-01-01", "2025-09-30", 330),  # nine months
+    _rev("2025-01-01", "2025-12-31", 470, "10-K"),  # year: Q4 = 140
+    _rev("2026-01-01", "2026-03-31", 150),
+    _rev("2026-04-01", "2026-06-30", 160),
+    _rev("2026-07-01", "2026-09-30", 170),
+]
+
+
+def test_quarterly_revenue_history_newest_first():
+    f = facts_by_item(parse_company_facts("X", _doc(revenue=QUARTERS)))
+    assert f["revenue_q1"].value == 170 and f["revenue_q1"].period_end == date(2026, 9, 30)
+    assert f["revenue_q1"].period_start == date(2026, 7, 1)
+    assert [f[f"revenue_q{i}"].value for i in range(1, 8)] == [170, 160, 150, 140, 120, 110, 100]
+    assert "revenue_q8" not in f
+
+
+def test_fourth_quarter_derived_from_annual_minus_nine_months():
+    q4 = facts_by_item(parse_company_facts("X", _doc(revenue=QUARTERS)))["revenue_q4"]
+    assert q4.value == 140
+    assert q4.period_start == date(2025, 10, 1) and q4.period_end == date(2025, 12, 31)
+    assert q4.tag.endswith("(年度 − 前三季)") and q4.form == "10-K"
+
+
+def test_at_most_ten_quarters():
+    rows = []
+    for y in range(2022, 2027):
+        for qs, qe in [("01-01", "03-31"), ("04-01", "06-30"), ("07-01", "09-30"), ("10-01", "12-31")]:
+            rows.append(_rev(f"{y}-{qs}", f"{y}-{qe}", 10))
+    f = facts_by_item(parse_company_facts("X", _doc(revenue=rows)))
+    assert "revenue_q10" in f and "revenue_q11" not in f
+    assert f["revenue_q1"].period_end == date(2026, 12, 31)
