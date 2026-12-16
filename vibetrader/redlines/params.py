@@ -22,6 +22,8 @@ CHECK_TYPES: dict[str, dict[str, tuple[object, object]]] = {
     "insider_selling": {"min_usd": (float, REQUIRED), "days": (int, 90)},
 }
 STATES = ("ok", "near", "hit")
+SECTIONS = {"overheat": "过热", "thesis_broken": "论文破裂"}
+MAX_INSIDER_DAYS = 90  # Form 4s are downloaded for the last 90 days only (update.INSIDER_LOOKBACK_DAYS)
 
 
 class RedLinesError(ValueError):
@@ -66,9 +68,12 @@ def list_redline_tickers(research_dir: Path | None) -> list[str]:
 class _Reader:
     def __init__(self, path: Path):
         self.path = path
+        self.short = (
+            f"{path.parent.name}/{path.name}"  # research/<T>/redlines.yaml without the machine's folders
+        )
 
     def fail(self, where: str, problem: str) -> RedLinesError:
-        return RedLinesError(f"{self.path}: {where}: {problem}")
+        return RedLinesError(f"{self.short}：{where}：{problem}")
 
     def day(self, raw: object, where: str) -> date:
         if isinstance(raw, datetime):
@@ -78,75 +83,78 @@ class _Reader:
         try:
             return date.fromisoformat(str(raw))
         except ValueError:
-            raise self.fail(where, f"not a date (YYYY-MM-DD): {raw!r}") from None
+            raise self.fail(where, f"不是日期（YYYY-MM-DD）：{raw!r}") from None
 
     def value(self, kind: object, raw: object, where: str) -> float | int | str:
         if kind == "scenario":
             if str(raw) not in SCENARIOS:
-                raise self.fail(where, f"must be one of {', '.join(SCENARIOS)}")
+                raise self.fail(where, f"必须是以下之一：{'、'.join(SCENARIOS)}")
             return str(raw)
         try:
             number = parse_number(raw)
-        except ValueError as e:
-            raise self.fail(where, str(e)) from None
+        except ValueError:
+            raise self.fail(where, f"不是数字：{raw!r}") from None
         if kind is int:
             if number != int(number) or number <= 0:
-                raise self.fail(where, f"must be a whole number above 0: {raw!r}")
+                raise self.fail(where, f"必须是大于 0 的整数：{raw!r}")
             return int(number)
         return number
 
     def check(self, raw: object, where: str) -> tuple[str, dict]:
         if not isinstance(raw, dict):
-            raise self.fail(where, "must be a mapping with a type")
+            raise self.fail(where, "应写成带 type 的映射")
         kind = str(raw.get("type", ""))
         if kind not in CHECK_TYPES:
-            raise self.fail(f"{where}.type", f"must be one of {', '.join(CHECK_TYPES)}")
+            raise self.fail(f"{where}.type", f"必须是以下之一：{'、'.join(CHECK_TYPES)}")
         spec = CHECK_TYPES[kind]
         extra = set(raw) - set(spec) - {"type"}
         if extra:
-            raise self.fail(f"{where}.{min(extra)}", f"not a field of {kind}")
+            raise self.fail(f"{where}.{min(extra)}", f"{kind} 没有这个字段")
         fields = {}
         for name, (vkind, default) in spec.items():
             if name not in raw or raw[name] is None:
                 if default is REQUIRED:
-                    raise self.fail(f"{where}.{name}", "missing")
+                    raise self.fail(f"{where}.{name}", "缺少")
                 fields[name] = default
             else:
                 fields[name] = self.value(vkind, raw[name], f"{where}.{name}")
+        if kind == "insider_selling" and fields["days"] > MAX_INSIDER_DAYS:
+            problem = f"最多 {MAX_INSIDER_DAYS} 天（只下载最近 {MAX_INSIDER_DAYS} 天的内部人士申报）"
+            raise self.fail(f"{where}.days", problem)
         return kind, fields
 
     def status(self, raw: object, where: str) -> LineStatus:
         if not isinstance(raw, dict):
-            raise self.fail(where, "must be a mapping of state, checked, note")
+            raise self.fail(where, "应写成包含 state、checked、note 的映射")
         state = str(raw.get("state", ""))
         if state not in STATES:
-            raise self.fail(f"{where}.state", f"must be one of {', '.join(STATES)}")
+            raise self.fail(f"{where}.state", f"必须是以下之一：{'、'.join(STATES)}")
         if raw.get("checked") is None:
-            raise self.fail(f"{where}.checked", "missing")
+            raise self.fail(f"{where}.checked", "缺少")
         return LineStatus(state, self.day(raw["checked"], f"{where}.checked"), str(raw.get("note") or ""))  # type: ignore[arg-type]
 
-    def lines(self, raw: object, where: str) -> list[RedLine]:
+    def lines(self, raw: object, key: str) -> list[RedLine]:
+        label = SECTIONS[key]
         if raw is None:
             return []
         if not isinstance(raw, list):
-            raise self.fail(where, "must be a list")
+            raise self.fail(label, "应写成列表")
         out = []
         for i, item in enumerate(raw):
-            at = f"{where}[{i}]"
+            at = f"{label}第 {i + 1} 条"
             if not isinstance(item, dict):
-                raise self.fail(at, "must be a mapping with text")
+                raise self.fail(at, "应写成带 text 的映射")
             text = str(item.get("text") or "").strip()
             if not text:
-                raise self.fail(f"{at}.text", "missing")
+                raise self.fail(at, "缺少文字（text）")
             if item.get("check") is not None and item.get("status") is not None:
-                raise self.fail(at, "has both check and status; an automatic line has no status")
+                raise self.fail(at, "同时有 check 和 status；自动检验不写 status")
             if item.get("check") is not None:
-                kind, fields = self.check(item["check"], f"{at}.check")
+                kind, fields = self.check(item["check"], f"{at}的 check")
                 out.append(RedLine(text, kind, fields))
             else:
-                status = (
-                    self.status(item["status"], f"{at}.status") if item.get("status") is not None else None
-                )
+                raw_status = item.get("status")
+                status = self.status(raw_status, f"{at}的 status") if raw_status is not None else None
                 out.append(RedLine(text, None, {}, status))
         return out
 
@@ -154,23 +162,29 @@ class _Reader:
         if raw is None:
             return []
         if not isinstance(raw, list):
-            raise self.fail(where, "must be a list")
+            raise self.fail(where, "应写成列表")
         return [str(x) for x in raw]
 
 
 def load_redlines(path: Path) -> RedLinesFile:
     path = Path(path)
-    if not path.exists():
-        raise RedLinesError(f"{path}: not found")
-    try:
-        doc = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)  # _Loader is a SafeLoader
-    except yaml.YAMLError as e:
-        raise RedLinesError(f"{path}: not valid YAML ({e})") from None
     r = _Reader(path)
+    if not path.exists():
+        raise r.fail("文件", "找不到")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise r.fail("文件", "不是 UTF-8 编码，请用 UTF-8 保存") from None
+    try:
+        doc = yaml.load(text, Loader=_Loader)  # _Loader is a SafeLoader
+    except yaml.YAMLError as e:
+        raise r.fail("文件", f"不是有效的 YAML（{e}）") from None
+    except ValueError as e:  # a date YAML reads as one but cannot build, e.g. 2026-13-01
+        raise r.fail("文件", f"有无效的日期（{e}）") from None
     if doc is None:
         doc = {}
     if not isinstance(doc, dict):
-        raise r.fail("file", "must be a mapping of fields")
+        raise r.fail("文件", "内容应是字段映射")
     return RedLinesFile(
         ticker=str(doc.get("ticker") or path.parent.name).strip().upper(),
         buy_reason=str(doc.get("buy_reason") or "").strip(),

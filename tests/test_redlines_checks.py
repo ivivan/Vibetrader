@@ -46,6 +46,7 @@ def inputs(**kw):
         "facts": {},
         "insider": trades([]),
         "latest_filing": None,
+        "insider_fetched": True,
     }
     base.update(kw)
     return Inputs(**base)
@@ -213,6 +214,22 @@ def test_insider_selling_unstated_plan_counted_and_said():
 
 def test_insider_selling_ok_without_rows():
     assert run("insider_selling", SELL, facts=shares(1, 1)).state == "ok"
+
+
+def test_insider_selling_unknown_before_first_fetch():
+    r = run("insider_selling", SELL, facts=shares(1, 1), insider_fetched=False)
+    assert r.state == "unknown" and "尚未获取" in r.message
+
+
+def test_hot_momentum_below_average_wording():
+    r = run("hot_momentum", HOT, price=40.0, sma200=50.0)
+    assert "低 20%" in r.message and "-" not in r.message.split("200 日均线")[1].split("（")[0]
+
+
+def test_share_growth_without_current_count():
+    f = {"shares_outstanding_prior": fact("shares_outstanding_prior", 100), "cash": fact("cash", 1)}
+    r = run("share_growth", {"max": 0.10}, facts=f)
+    assert r.state == "unknown" and "没有这家公司的封面流通股数" in r.message
 
 
 def test_insider_selling_unknown_without_sec_data():

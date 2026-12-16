@@ -34,6 +34,7 @@ class Inputs:
     facts: dict[str, Fact]
     insider: pd.DataFrame  # store.get_insider frame
     latest_filing: date | None  # newest 10-Q / 10-K / 8-K (or amendment)
+    insider_fetched: bool  # a Form 4 fetch has succeeded for this ticker at least once
 
 
 @dataclass(frozen=True)
@@ -81,15 +82,20 @@ def _hot_momentum(f: dict, x: Inputs) -> tuple[State, str]:
     gap = x.price / x.sma200 - 1
     hot = [x.rsi >= f["rsi"], gap >= f["above_ma200"]]
     state: State = "hit" if all(hot) else "near" if any(hot) else "ok"
+    side = f"高 {gap:.0%}" if gap >= 0 else f"低 {-gap:.0%}"
     return state, (
-        f"RSI 为 {x.rsi:.0f}（红线 {f['rsi']:.0f}），股价比 200 日均线高 {gap:.0%}（红线 {f['above_ma200']:.0%}）。"
+        f"RSI 为 {x.rsi:.0f}（红线 {f['rsi']:.0f}），股价比 200 日均线{side}（红线：高 {f['above_ma200']:.0%}）。"
     )
 
 
 def _share_growth(f: dict, x: Inputs) -> tuple[State, str]:
     now, prior = x.facts.get("shares_outstanding"), x.facts.get("shares_outstanding_prior")
-    if now is None or prior is None or not prior.value:
-        return "unknown", NO_SEC if not x.facts else "缺少一年前的流通股数，无法比较。"
+    if not x.facts:
+        return "unknown", NO_SEC
+    if now is None:
+        return "unknown", "SEC 数据中没有这家公司的封面流通股数，无法比较。"
+    if prior is None or not prior.value:
+        return "unknown", "缺少一年前的流通股数，无法比较。"
     g = now.value / prior.value - 1
     state: State = "hit" if g > f["max"] else "near" if g > 0.75 * f["max"] else "ok"
     return state, (
@@ -143,6 +149,8 @@ def _insider_selling(f: dict, x: Inputs) -> tuple[State, str]:
     df = x.insider
     if not x.facts and df.empty:
         return "unknown", "没有内部人士交易数据（外国公司不向 SEC 报送此数据，或尚未获取）。"
+    if not x.insider_fetched:
+        return "unknown", "尚未获取内部人士交易数据：更新价格后会自动下载最近 90 天的申报。"
     since = x.today - timedelta(days=f["days"])
     sales = (
         df[(df["code"] == "S") & (df["trade_date"] >= since) & df["price"].notna()] if not df.empty else df

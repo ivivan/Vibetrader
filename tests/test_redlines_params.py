@@ -64,18 +64,18 @@ def test_written_line_without_status_is_unchecked(tmp_path):
 
 
 def test_unknown_check_type_names_the_line(tmp_path):
-    with pytest.raises(RedLinesError, match=r"thesis_broken\[0\]\.check\.type"):
+    with pytest.raises(RedLinesError, match="论文破裂第 1 条的 check.type"):
         load_redlines(write(tmp_path, "thesis_broken:\n  - text: x\n    check: {type: moon_phase}\n"))
 
 
 def test_missing_required_field(tmp_path):
     text = "overheat:\n  - text: a\n    check: {type: share_growth, max: 0.1}\n  - text: b\n    check: {type: hot_momentum, above_ma200: 0.5}\n"
-    with pytest.raises(RedLinesError, match=r"overheat\[1\]\.check\.rsi"):
+    with pytest.raises(RedLinesError, match="过热第 2 条的 check.rsi：缺少"):
         load_redlines(write(tmp_path, text))
 
 
 def test_bad_scenario_name(tmp_path):
-    with pytest.raises(RedLinesError, match=r"overheat\[0\]\.check\.scenario"):
+    with pytest.raises(RedLinesError, match="过热第 1 条的 check.scenario"):
         load_redlines(
             write(tmp_path, "overheat:\n  - text: a\n    check: {type: price_above_value, scenario: moon}\n")
         )
@@ -86,26 +86,26 @@ def test_line_needs_check_or_status_not_both(tmp_path):
         "overheat:\n  - text: a\n    check: {type: share_growth, max: 0.1}\n"
         "    status: {state: ok, checked: 2026-12-16, note: x}\n"
     )
-    with pytest.raises(RedLinesError, match=r"overheat\[0\]"):
+    with pytest.raises(RedLinesError, match="过热第 1 条：同时有 check 和 status"):
         load_redlines(write(tmp_path, text))
 
 
 def test_bad_status_state_and_date(tmp_path):
-    with pytest.raises(RedLinesError, match=r"status\.state"):
+    with pytest.raises(RedLinesError, match="status.state"):
         load_redlines(
             write(
                 tmp_path,
                 "thesis_broken:\n  - text: a\n    status: {state: bad, checked: 2026-12-16, note: x}\n",
             )
         )
-    with pytest.raises(RedLinesError, match=r"status\.checked"):
+    with pytest.raises(RedLinesError, match="status.checked：不是日期"):
         load_redlines(
             write(tmp_path, "thesis_broken:\n  - text: a\n    status: {state: ok, checked: 12/16, note: x}\n")
         )
 
 
 def test_line_needs_text(tmp_path):
-    with pytest.raises(RedLinesError, match=r"overheat\[0\]\.text"):
+    with pytest.raises(RedLinesError, match="过热第 1 条：缺少文字"):
         load_redlines(write(tmp_path, "overheat:\n  - check: {type: share_growth, max: 0.1}\n"))
 
 
@@ -115,3 +115,30 @@ def test_list_redline_tickers(tmp_path):
     (tmp_path / "BE").mkdir()
     assert list_redline_tickers(tmp_path) == ["CRCL", "RKLB"]
     assert list_redline_tickers(None) == []
+
+
+def test_bad_calendar_date_is_a_file_error(tmp_path):
+    text = "thesis_broken:\n  - text: a\n    status: {state: ok, checked: 2026-13-01, note: x}\n"
+    with pytest.raises(RedLinesError):
+        load_redlines(write(tmp_path, text))
+
+
+def test_wrong_encoding_is_a_file_error(tmp_path):
+    p = write(tmp_path, "")
+    p.write_bytes("buy_reason: 航天\n".encode("gbk"))
+    with pytest.raises(RedLinesError, match="UTF-8"):
+        load_redlines(p)
+
+
+def test_errors_are_chinese_with_a_short_path(tmp_path):
+    with pytest.raises(RedLinesError) as e:
+        load_redlines(write(tmp_path, "overheat:\n  - text: a\n    check: {type: moon}\n"))
+    msg = str(e.value)
+    assert msg.startswith("RKLB/redlines.yaml：") and str(tmp_path) not in msg
+    assert "必须是以下之一" in msg
+
+
+def test_insider_window_longer_than_download_rejected(tmp_path):
+    text = "thesis_broken:\n  - text: a\n    check: {type: insider_selling, min_usd: 1e7, days: 180}\n"
+    with pytest.raises(RedLinesError, match="最多 90 天"):
+        load_redlines(write(tmp_path, text))

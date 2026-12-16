@@ -619,6 +619,7 @@ class Service:
             facts=facts_by_item(self.store.get_facts(tk)),
             insider=self.store.get_insider(tk, today - timedelta(days=365)),
             latest_filing=max(review) if not review.empty else None,
+            insider_fetched=self.store.last_ok_fetch(f"{tk} insider") is not None,
         )
 
     def redlines(self, ticker: str) -> RedLinesView | None:

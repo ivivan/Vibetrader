@@ -278,7 +278,7 @@ watch:
   - 需要跟踪但不构成红线的事项
 ```
 
-- 自动检验只能用这六种：`price_above_value`（scenario）、`hot_momentum`（rsi、above_ma200）、`share_growth`（max）、`revenue_growth`（min、quarters，默认 2）、`cash_runway`（min_years）、`insider_selling`（min_usd、days，默认 90；只计非 10b5-1 计划的公开市场卖出）。“接近”的规则写在代码里，文件里不填。
+- 自动检验只能用这六种：`price_above_value`（scenario）、`hot_momentum`（rsi、above_ma200）、`share_growth`（max）、`revenue_growth`（min、quarters，默认 2）、`cash_runway`（min_years）、`insider_selling`（min_usd、days，默认 90、最多 90；只计非 10b5-1 计划的公开市场卖出）。“接近”的规则写在代码里，文件里不填。
 - 过热线通常用 `price_above_value`（bull）和 `hot_momentum`（70、0.5）。论文破裂线优先用能自动检验的；其余写成文字红线，要具体、可验证、有时间点。
 - 外国公司（NOK、CCJ、NTDOY 等）没有 SEC 财报数据和 Form 4：只写价格类检验和文字红线。
 - 阈值按公司情况定：例如内部人士卖出的金额要相对公司市值和过去的卖出规模来定，写在提案理由里。

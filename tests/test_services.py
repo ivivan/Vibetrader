@@ -667,7 +667,29 @@ def test_bad_redlines_file_gives_error_view(tmp_path):
     svc = make_research(tmp_path)
     redlines(svc, "NVDA", "overheat:\n  - text: x\n    check: {type: moon}\n")
     v = svc.redlines("NVDA")
-    assert v.error and "overheat[0].check.type" in v.error and v.overheat == []
+    assert v.error and "过热第 1 条的 check.type" in v.error and v.overheat == []
+
+
+def test_overview_survives_bad_calendar_date(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(
+        svc, "NVDA", "thesis_broken:\n  - text: a\n    status: {state: ok, checked: 2026-13-01, note: x}\n"
+    )
+    ov = svc.overview()
+    assert ov.watch.set_index("ticker").loc["NVDA", "thesis"] == BAD_FILE
+    assert svc.redlines("NVDA").error
+
+
+def test_insider_line_unknown_until_fetched(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(
+        svc, "MSFT", "thesis_broken:\n  - text: 卖出\n    check: {type: insider_selling, min_usd: 1e6}\n"
+    )
+    svc.store.replace_facts("MSFT", [])
+    from vibetrader.models import Fact
+
+    svc.store.replace_facts("MSFT", [Fact("MSFT", 1, "cash", 1.0, TODAY, "10-Q", "a", TODAY, "T")])
+    assert svc.redlines("MSFT").thesis_broken[0].state == "unknown"
 
 
 def test_overview_redline_columns(tmp_path):
