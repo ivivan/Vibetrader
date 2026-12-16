@@ -213,8 +213,12 @@ def run_facts_update(
 
 
 def record_account_snapshot(store: PriceStore, book: Book) -> date | None:
-    """Store the account's value on the latest stored market day; None (nothing written) without prices or
-    when a held stock has no price (a gap must not become a false history point)."""
+    """Store the account's value on the latest stored market day; None (nothing written) for an empty book,
+    without prices, or when a held stock has no price (a gap must not become a false history point)."""
+    if (
+        not book.holdings and not book.cash
+    ):  # nothing entered yet (fresh install): a $0 point breaks the chart
+        return None
     prices = store.get_prices()
     if prices.empty:
         return None

@@ -332,3 +332,12 @@ def test_record_account_snapshot_without_prices(store, tmp_path):
     from vibetrader.update import record_account_snapshot
 
     assert record_account_snapshot(store, _book(tmp_path, "CASH,500,,,A,,\n")) is None
+
+
+def test_record_account_snapshot_skips_empty_book(store, tmp_path):
+    from vibetrader.update import record_account_snapshot
+
+    # fresh install: no holdings.csv yet; a $0 point would break the chart once holdings exist
+    store.upsert_prices("SPY", _bars(110.0))
+    assert record_account_snapshot(store, _book(tmp_path, "")) is None
+    assert store.account_snapshots().empty

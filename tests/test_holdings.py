@@ -134,3 +134,23 @@ def test_empty_book():
     v = account_value(Book([], 0.0), PRICES, D("2026-01-06"))
     assert v["total"] == 0 and v["day_change"] == 0
     assert positions_frame(Book([], 0.0), PRICES, D("2026-01-06")).empty
+
+
+def test_split_applies_per_account_row_before_merging(tmp_path):
+    # one account entered before the 10:1 split, the other after it
+    book = read_holdings(write(tmp_path, "NVDA,10,947.80,,a,2024-05-20,\nNVDA,50,120,,b,2024-07-01,\n"))
+    (h,) = adjust_holdings_for_splits(book, [Split("NVDA", D("2024-06-10"), 10.0)]).holdings
+    assert h.shares == pytest.approx(150)
+    assert h.avg_cost == pytest.approx((10 * 947.80 + 50 * 120) / 150)
+
+
+def test_row_without_date_is_never_split_adjusted_when_merged(tmp_path):
+    book = read_holdings(write(tmp_path, "X,10,100,,a,,\nX,10,100,,b,2026-01-05,\n"))
+    (h,) = adjust_holdings_for_splits(book, [Split("X", D("2026-02-01"), 2.0)]).holdings
+    assert h.shares == pytest.approx(30)  # 10 untouched + 10 × 2
+
+
+def test_zero_share_row_is_skipped(tmp_path):
+    # sold out: the owner types 0 instead of deleting the row
+    book = read_holdings(write(tmp_path, "AAPL,0,,科技,a,2026-01-05,\nMSFT,5,200,,a,,\n"))
+    assert [h.ticker for h in book.holdings] == ["MSFT"]

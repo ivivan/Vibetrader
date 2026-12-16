@@ -7,7 +7,7 @@ Cash is a row with ticker CASH and the amount in `shares` ($1 a share).
 from __future__ import annotations
 
 import datetime
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -42,6 +42,29 @@ _NAN = float("nan")
 class Book:
     holdings: list[Holding]  # merged by ticker, in file order of first appearance
     cash: float
+    rows: list[Holding] = field(
+        default_factory=list
+    )  # one per file row, before merging (splits apply per row)
+
+
+def _merge(rows: list[Holding]) -> list[Holding]:
+    """The same stock in several accounts → one holding: shares summed, average cost weighted by shares."""
+    merged: dict[str, Holding] = {}
+    for h in rows:
+        old = merged.get(h.ticker)
+        if old is not None:
+            total = old.shares + h.shares
+            h = Holding(
+                h.ticker,
+                total,
+                (old.shares * old.avg_cost + h.shares * h.avg_cost) / total,
+                old.sector or h.sector,
+                old.accounts + tuple(a for a in h.accounts if a not in old.accounts),
+                max((d for d in (old.updated, h.updated) if d), default=None),
+                "; ".join(n for n in (old.note, h.note) if n),
+            )
+        merged[h.ticker] = h
+    return list(merged.values())
 
 
 def _date(raw: str, row: int) -> date | None:
@@ -56,8 +79,9 @@ def _date(raw: str, row: int) -> date | None:
 
 
 def read_holdings(path: Path) -> Book:
-    """Rows → merged holdings and total cash. Raises LedgerError naming the data row."""
-    merged: dict[str, Holding] = {}
+    """Rows → merged holdings and total cash. Raises LedgerError naming the data row. A row with 0 shares
+    (sold out) is skipped."""
+    rows: list[Holding] = []
     cash = 0.0
     for row, rec in _records(path, REQUIRED):
         ticker = _cell(rec, "ticker").upper()
@@ -67,44 +91,36 @@ def read_holdings(path: Path) -> Book:
         if ticker == CASH:
             cash += _number(rec, "shares", row, required=True, positive=False)
             continue
-        shares = _number(rec, "shares", row, required=True, positive=True)
+        shares = _number(rec, "shares", row, required=True, positive=False)
+        if shares == 0:
+            continue
         cost = _number(rec, "avg_cost", row, required=True, positive=True)
-        h = Holding(
-            ticker,
-            shares,
-            cost,
-            _cell(rec, "sector"),
-            (account,),
-            _date(_cell(rec, "updated"), row),
-            _cell(rec, "note"),
-        )
-        if ticker in merged:  # the same stock in another account
-            old = merged[ticker]
-            total = old.shares + shares
-            h = Holding(
+        rows.append(
+            Holding(
                 ticker,
-                total,
-                (old.shares * old.avg_cost + shares * cost) / total,
-                old.sector or h.sector,
-                old.accounts + ((account,) if account not in old.accounts else ()),
-                max((d for d in (old.updated, h.updated) if d), default=None),
-                "; ".join(n for n in (old.note, h.note) if n),
+                shares,
+                cost,
+                _cell(rec, "sector"),
+                (account,),
+                _date(_cell(rec, "updated"), row),
+                _cell(rec, "note"),
             )
-        merged[ticker] = h
-    return Book(list(merged.values()), cash)
+        )
+    return Book(_merge(rows), cash, rows)
 
 
 def adjust_holdings_for_splits(book: Book, splits: list[Split]) -> Book:
-    """Apply splits after each row's `updated` date (earlier ones are already in the broker's numbers)."""
+    """Apply splits after each row's `updated` date (earlier ones are already in the broker's numbers), per file
+    row before merging, so two accounts updated on different sides of a split are each put on today's basis."""
     out = []
-    for h in book.holdings:
+    for h in book.rows or book.holdings:
         ratio = 1.0
         if h.updated is not None:
             for s in splits:
                 if s.ticker == h.ticker and s.date > h.updated:
                     ratio *= s.ratio
         out.append(h if ratio == 1.0 else replace(h, shares=h.shares * ratio, avg_cost=h.avg_cost / ratio))
-    return Book(out, book.cash)
+    return Book(_merge(out), book.cash, out)
 
 
 def positions_frame(book: Book, prices: pd.DataFrame, day: date) -> pd.DataFrame:
