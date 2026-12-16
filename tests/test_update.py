@@ -295,6 +295,21 @@ def test_facts_due_when_revenue_stored_without_cash_flow(store):
     assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
 
 
+def test_facts_due_when_quarterly_history_missing(store):
+    """Stores fetched before the red-line history items existed refetch on the next update."""
+    from vibetrader.market.events import FakeEvents
+    from vibetrader.models import Fact
+    from vibetrader.update import run_facts_update
+
+    def f(item):
+        return Fact("RKLB", 1, item, 1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "Revenues")
+
+    run_facts_update(FakeEvents(facts={"RKLB": [f("revenue_quarter")]}), store, ["RKLB"], NOW)
+    new = FakeEvents(facts={"RKLB": [f("revenue_quarter"), f("revenue_q1")]})
+    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=1)).results[0].ok
+    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
+
+
 def _book(tmp_path, body):
     from vibetrader.ledger.holdings import read_holdings
 
