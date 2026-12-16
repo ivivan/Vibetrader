@@ -504,3 +504,26 @@ def test_valuation_passes_ten_year_yield_and_tree_in_briefing(tmp_path):
         "概率事件（每次更新都要重新评估）：避免熊市「订单兑现」80%；牛市条件「新产品放量」25%"
         in render_briefing(svc.changes("NVDA"))
     )
+
+
+def test_shares_filed_in_thousands_shown_scaled(tmp_path):
+    from vibetrader.models import Fact
+
+    avg = Fact(
+        "NVDA",
+        1045810,
+        "diluted_shares",
+        24.4e6,  # filed in thousands: really 24.4B
+        date(2025, 10, 26),
+        "10-Q",
+        "0001-25-1",
+        date(2025, 11, 20),
+        "WeightedAverageNumberOfDilutedSharesOutstanding",
+        date(2025, 7, 28),
+    )
+    filer = FakeEvents(earnings=EVENTS._earnings, filings=EVENTS._filings, facts={"NVDA": [avg]})
+    svc = make_research(tmp_path, events=(EVENTS, filer))
+    row = svc.valuation("NVDA").facts.set_index("项目").loc["稀释后股数（季度加权）"]
+    assert row["数值"] == "24.40B" and "千股" in row["XBRL 标签"]
+    comparison = svc.changes("NVDA").comparison
+    assert "24.40B" in set(comparison["最新财报"])

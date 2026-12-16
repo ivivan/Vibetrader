@@ -346,3 +346,32 @@ def test_check_messages_are_chinese_sentences(vf):
         prose = re.sub(r"`[^`]*`", "", c.message)
         assert re.search(r"[一-鿿]", prose), c.message
         assert not re.search(r"\b(?!RKLB\b)[A-Za-z]{4,}\b", prose), c.message
+
+
+def test_shares_filed_in_thousands_are_scaled(vf):
+    from vibetrader.valuation.engine import fix_share_scale
+
+    facts = {"diluted_shares": _fact("diluted_shares", 650_000), "cash": _fact("cash", 5e8)}
+    fixed = fix_share_scale(vf, facts)
+    assert fixed["diluted_shares"].value == 650e6
+    assert "千股" in fixed["diluted_shares"].tag and fixed["diluted_shares"].tag.startswith("tag")
+    assert fixed["cash"] is facts["cash"]
+    assert facts["diluted_shares"].value == 650_000  # input left alone
+
+
+@pytest.mark.parametrize("value", [700e6, 100_000, 3e6])
+def test_share_counts_not_near_a_thousandth_are_kept(vf, value):
+    from vibetrader.valuation.engine import fix_share_scale
+
+    facts = {"shares_outstanding": _fact("shares_outstanding", value)}
+    assert fix_share_scale(vf, facts)["shares_outstanding"].value == value
+
+
+def test_small_real_share_count_is_kept(vf):
+    from vibetrader.valuation.engine import fix_share_scale
+
+    small = replace(
+        vf, scenarios={n: {**p, "diluted_shares": Param(970_000)} for n, p in vf.scenarios.items()}
+    )
+    facts = {"diluted_shares": _fact("diluted_shares", 968_000)}
+    assert fix_share_scale(small, facts)["diluted_shares"].value == 968_000

@@ -40,7 +40,7 @@ from vibetrader.update import (
 )
 from vibetrader.valuation import briefing
 from vibetrader.valuation.briefing import ChangesView
-from vibetrader.valuation.engine import Check, ValuationResult, evaluate
+from vibetrader.valuation.engine import Check, ValuationResult, evaluate, fix_share_scale
 from vibetrader.valuation.models import MODELS
 from vibetrader.valuation.params import ValuationFile, list_tickers, load_valuation, valuation_path
 from vibetrader.valuation.report import (
@@ -452,7 +452,7 @@ class Service:
         else:
             close, price_date = snapshot.close_on_or_before(self.store.get_prices([tk]), tk, self.today())
             price = None if price_date is None else close
-        facts = facts_by_item(self.store.get_facts(tk))
+        facts = fix_share_scale(vf, facts_by_item(self.store.get_facts(tk)))
         tnx, tnx_date = snapshot.close_on_or_before(self.store.get_prices(["^TNX"]), "^TNX", self.today())
         result = evaluate(
             vf,

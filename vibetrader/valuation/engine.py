@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import pandas as pd
@@ -26,6 +26,27 @@ FAST_GROWTH = 0.40  # yearly revenue growth few companies sustain for several ye
 SENSITIVITY_STEPS = (0.6, 0.8, 1.0, 1.2, 1.4)
 MULTIPLES = ("ev_sales", "ev_ebitda")
 DEFAULT_LABELS = ("悲观定价", "合理区间", "需验证区间", "充分乐观定价")
+SHARE_ITEMS = ("shares_outstanding", "diluted_shares")
+THOUSANDS_RATIO = (500, 2000)  # file's share count ÷ reported count that means "filed in thousands"
+THOUSANDS_NOTE = "（公司按千股申报，已乘以 1000）"
+
+
+def fix_share_scale(vf: ValuationFile, facts: dict[str, Fact]) -> dict[str, Fact]:
+    """Scale share counts a filer put in XBRL in thousands (e.g. Tempus: 181,311 for 181.3M).
+
+    The file's own share count is the yardstick: a reported count about a thousandth of it is taken as
+    thousands. A small count alone proves nothing (some large companies have under a million shares).
+    """
+    mine = sorted(v for name in SCENARIOS if (v := vf.inputs(name).get("diluted_shares", 0)) > 0)
+    if not mine:
+        return facts
+    ref = mine[len(mine) // 2]
+    out = dict(facts)
+    for item in SHARE_ITEMS:
+        f = facts.get(item)
+        if f is not None and f.value > 0 and THOUSANDS_RATIO[0] <= ref / f.value <= THOUSANDS_RATIO[1]:
+            out[item] = replace(f, value=f.value * 1000, tag=f.tag + THOUSANDS_NOTE)
+    return out
 
 
 @dataclass(frozen=True)
