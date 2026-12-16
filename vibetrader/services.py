@@ -33,6 +33,8 @@ from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
 from vibetrader.market.provider import PriceProvider
+from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
+from vibetrader.redlines.params import RedLinesError, list_redline_tickers, load_redlines, redlines_path
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.update import (
     SEC_SETUP_MESSAGE,
@@ -42,6 +44,7 @@ from vibetrader.update import (
     record_account_snapshot,
     run_events_update,
     run_facts_update,
+    run_insider_update,
     run_update,
     tickers_to_update,
 )
@@ -76,11 +79,15 @@ OVERVIEW_COLUMNS = [
     "band",
     "weighted",
     "weighted_vs_price",
+    "overheat",
+    "thesis",
     *NEXT_EARNINGS_COLUMNS,
 ]
 WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
 BAD_FILE = "文件有误"
-NO_VALUATION_FACTS = "只有建立了估值文件的股票才会获取 SEC 财报数据。"
+NO_VALUATION_FACTS = "只有建立了估值文件或红线文件的股票才会获取 SEC 财报数据。"
+NO_REDLINES = "—（未写）"
+REVIEW_FORMS = ("10-Q", "10-K", "8-K", "10-Q/A", "10-K/A", "8-K/A")
 FILING_VIEW_COLUMNS = ["filed", "ticker", "form", "description", "url", "accession"]
 
 
@@ -126,6 +133,18 @@ class ValuationView:
     cash: list[str] = field(default_factory=list)  # cash-flow check lines (a check only), plain words
 
 
+@dataclass
+class RedLinesView:
+    """A stock's red lines, each checked (论文与红线 tab)."""
+
+    ticker: str
+    buy_reason: str
+    overheat: list[LineResult]
+    thesis_broken: list[LineResult]
+    watch: list[str]
+    error: str | None = None  # the file is unusable: why, and no lines
+
+
 def _status_kind(name: str) -> str:
     """Classify a fetch-log row. "SEC filings" must be checked before the " filings" suffix."""
     if name == "SEC filings":
@@ -134,6 +153,8 @@ def _status_kind(name: str) -> str:
         return "earnings"
     if name.endswith(" facts"):
         return "facts"
+    if name.endswith(" insider"):
+        return "insider"
     if name.endswith(" filings"):
         return "filings"
     return "prices"
@@ -169,8 +190,8 @@ class Service:
         return load_watchlist(self.settings.watchlist_path)
 
     def _tracked(self) -> list[str]:
-        """Watchlist plus stocks with a valuation file: all get prices and events."""
-        return list(dict.fromkeys([*self._watchlist(), *self.valuation_tickers()]))
+        """Watchlist plus stocks with a valuation or red-lines file: all get prices and events."""
+        return list(dict.fromkeys([*self._watchlist(), *self.valuation_tickers(), *self.redline_tickers()]))
 
     # --- dates --------------------------------------------------------------------------------------------
     def trading_days(self) -> list[date]:
@@ -409,9 +430,11 @@ class Service:
         events = run_events_update(
             earnings, filings, self.store, self._event_tickers(), today, datetime.now()
         )
-        facts = run_facts_update(filings, self.store, self.valuation_tickers(), datetime.now())
+        sec_tickers = sorted({*self.valuation_tickers(), *self.redline_tickers()})
+        facts = run_facts_update(filings, self.store, sec_tickers, datetime.now())
+        insider = run_insider_update(filings, self.store, self.redline_tickers(), today, datetime.now())
         record_account_snapshot(self.store, self._raw_book())
-        return UpdateReport(report.results + events.results + facts.results)
+        return UpdateReport(report.results + events.results + facts.results + insider.results)
 
     # --- valuation ----------------------------------------------------------------------------------------
     def valuation_tickers(self) -> list[str]:
@@ -512,6 +535,12 @@ class Service:
             if note:
                 notes.append(note)
         empty = {"band": None, "weighted": float("nan"), "weighted_vs_price": float("nan")}
+        lines = {}
+        for tk in self.redline_tickers():
+            lines[tk], note = self._redline_cells(tk)
+            if note:
+                notes.append(note)
+        no_lines = {"overheat": NO_REDLINES, "thesis": NO_REDLINES}
 
         h = self.holdings(day)
         rows = []
@@ -520,8 +549,12 @@ class Service:
                 notes.append(f"{p.ticker} 没有价格数据")
             elif p.stale:
                 notes.append(f"{p.ticker} 的最新价格是 {p.price_date} 的")
-            rows.append({**p._asdict(), **cells.get(p.ticker, empty)})
-        holdings = pd.DataFrame(rows, columns=list(h.columns) + list(empty)) if rows else pd.DataFrame()
+            rows.append({**p._asdict(), **cells.get(p.ticker, empty), **lines.get(p.ticker, no_lines)})
+        holdings = (
+            pd.DataFrame(rows, columns=list(h.columns) + list(empty) + list(no_lines))
+            if rows
+            else pd.DataFrame()
+        )
         holdings = (
             holdings.sort_values("market_value", ascending=False, na_position="last").reset_index(drop=True)
             if rows
@@ -530,7 +563,7 @@ class Service:
 
         held = set(holdings["ticker"])
         watch_rows = []
-        for tk in sorted({*self._watchlist(), *valued} - held):
+        for tk in sorted({*self._watchlist(), *valued, *lines} - held):
             close, pdate = snapshot.close_on_or_before(prices, tk, day)
             s = self._closes(tk, day)
             prev = s.iloc[-2] if len(s) >= 2 else float("nan")
@@ -541,11 +574,75 @@ class Service:
                     "day_change_pct": close / prev - 1 if prev else float("nan"),
                     "close": close,
                     **cells.get(tk, empty),
+                    **lines.get(tk, no_lines),
                 }
             )
-        watch = pd.DataFrame(watch_rows, columns=["ticker", "day_change_pct", "close", *empty])
+        watch = pd.DataFrame(watch_rows, columns=["ticker", "day_change_pct", "close", *empty, *no_lines])
         watch = watch.merge(self.next_earnings(list(watch["ticker"])), on="ticker", how="left")
         return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
+
+    # --- red lines --------------------------------------------------------------------------------------------
+    def redline_tickers(self) -> list[str]:
+        return list_redline_tickers(self.settings.research_dir)
+
+    def _redline_inputs(self, tk: str) -> Inputs:
+        """Everything the checks read, from the store and the valuation file (when it is usable)."""
+        today = self.today()
+        close, pdate = snapshot.close_on_or_before(self.store.get_prices([tk]), tk, today)
+        price = None if pdate is None else float(close)
+        values = None
+        try:
+            vf = load_valuation(valuation_path(Path(self.settings.research_dir), tk))
+            r, _ = self._evaluate(vf, tk)
+            if not r.price_from_file:
+                values = {s: r.value(s) for s in ("bear", "base", "bull")}
+        except (ValueError, OSError, TypeError):  # no file or a bad one: the value check says so
+            values = None
+        bars = technicals.add_technicals(self.store.get_prices([tk], end=today))
+        last = bars.iloc[-1] if not bars.empty else None
+        filings = self.store.get_filings([tk])
+        review = filings[filings["form"].isin(REVIEW_FORMS)]["filed"]
+        return Inputs(
+            today=today,
+            price=price,
+            price_date=pdate,
+            values=values,
+            rsi=None if last is None else float(last["rsi14"]),
+            sma200=None if last is None else float(last["sma200"]),
+            facts=facts_by_item(self.store.get_facts(tk)),
+            insider=self.store.get_insider(tk, today - timedelta(days=365)),
+            latest_filing=max(review) if not review.empty else None,
+        )
+
+    def redlines(self, ticker: str) -> RedLinesView | None:
+        """A stock's red lines, each checked; None when it has no redlines.yaml."""
+        tk = ticker.upper()
+        if self.settings.research_dir is None:
+            return None
+        path = redlines_path(Path(self.settings.research_dir), tk)
+        if not path.exists():
+            return None
+        try:
+            rf = load_redlines(path)
+        except RedLinesError as e:
+            return RedLinesView(tk, "", [], [], [], str(e))
+        x = self._redline_inputs(tk)
+        return RedLinesView(
+            tk,
+            rf.buy_reason,
+            [check_line(line, x) for line in rf.overheat],
+            [check_line(line, x) for line in rf.thesis_broken],
+            rf.watch,
+        )
+
+    def _redline_cells(self, tk: str) -> tuple[dict, str | None]:
+        """The two overview cells (过热, 论文), or 文件有误 and a note."""
+        v = self.redlines(tk)
+        if v is None:
+            return {"overheat": NO_REDLINES, "thesis": NO_REDLINES}, None
+        if v.error:
+            return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}"
+        return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None
 
     def universe(self) -> list[str]:
         """Every ticker with a stock page: held (largest first), valued, then watched."""
@@ -554,14 +651,16 @@ class Service:
             h = self.holdings()
             if not h.empty:
                 held = list(h.sort_values("market_value", ascending=False, na_position="last")["ticker"])
-        return [t.upper() for t in dict.fromkeys([*held, *self.valuation_tickers(), *self._watchlist()])]
+        tickers = [*held, *self.valuation_tickers(), *self.redline_tickers(), *self._watchlist()]
+        return [t.upper() for t in dict.fromkeys(tickers)]
 
     def facts(self, ticker: str) -> tuple[pd.DataFrame | None, str | None]:
         """Latest SEC facts in plain words, or why there are none; works without (or with a broken) valuation file."""
         tk = ticker.upper()
         facts = facts_by_item(self.store.get_facts(tk))
         if not facts:
-            return None, NO_VALUATION_FACTS if tk not in self.valuation_tickers() else self._facts_note(tk)
+            fetched = {*self.valuation_tickers(), *self.redline_tickers()}
+            return None, NO_VALUATION_FACTS if tk not in fetched else self._facts_note(tk)
         try:
             facts = fix_share_scale(
                 load_valuation(valuation_path(Path(self.settings.research_dir), tk)), facts

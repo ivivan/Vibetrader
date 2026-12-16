@@ -619,3 +619,88 @@ def test_overview_order_by_value_survives_a_missing_price(tmp_path):
     svc = make(tmp_path, holdings=holdings, provider=FakeProvider(BARS, fail={"MSFT"}))
     assert list(svc.overview().holdings["ticker"]) == ["AMZN", "AAPL", "MSFT"]  # weights are all NaN here
     assert svc.universe()[:3] == ["AMZN", "AAPL", "MSFT"]
+
+
+# --- red lines ----------------------------------------------------------------------------------------------
+REDLINES = """
+buy_reason: 测试
+overheat:
+  - text: 股价高于熊市情景价值
+    check: {type: price_above_value, scenario: bear}
+thesis_broken:
+  - text: 某事发生
+"""
+
+
+def redlines(svc_or_tmp, ticker, text=REDLINES):
+    root = svc_or_tmp / "research" if isinstance(svc_or_tmp, Path) else Path(svc_or_tmp.settings.research_dir)
+    (root / ticker).mkdir(parents=True, exist_ok=True)
+    (root / ticker / "redlines.yaml").write_text(text, encoding="utf-8")
+
+
+def test_redlines_view_checks_each_line(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(svc, "NVDA")
+    v = svc.redlines("NVDA")
+    assert v.error is None and v.buy_reason == "测试"
+    assert v.overheat[0].state == "hit"  # $62 > bear $22
+    assert v.thesis_broken[0].state == "unknown" and v.thesis_broken[0].written
+    assert svc.redlines("AAPL") is None
+
+
+def test_redlines_without_valuation_file(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(svc, "MSFT", REDLINES + "  - text: 一年内股数\n    check: {type: share_growth, max: 0.1}\n")
+    v = svc.redlines("MSFT")
+    assert v.overheat[0].state == "unknown" and "估值文件" in v.overheat[0].message
+    assert v.thesis_broken[1].state == "unknown" and "SEC" in v.thesis_broken[1].message
+
+
+def test_redlines_broken_valuation_file(tmp_path):
+    svc = make_research(tmp_path)
+    (tmp_path / "research" / "NVDA" / "valuation.yaml").write_text("ticker: NVDA\n", encoding="utf-8")
+    redlines(svc, "NVDA")
+    assert svc.redlines("NVDA").overheat[0].state == "unknown"
+
+
+def test_bad_redlines_file_gives_error_view(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(svc, "NVDA", "overheat:\n  - text: x\n    check: {type: moon}\n")
+    v = svc.redlines("NVDA")
+    assert v.error and "overheat[0].check.type" in v.error and v.overheat == []
+
+
+def test_overview_redline_columns(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(svc, "MSFT")
+    redlines(svc, "NVDA")
+    ov = svc.overview()
+    h = ov.holdings.set_index("ticker")
+    assert h.loc["MSFT", "overheat"] == "⚪ 0/1" and h.loc["MSFT", "thesis"] == "⚪ 0/1"
+    assert h.loc["AAPL", "overheat"] == "—（未写）"
+    assert ov.watch.set_index("ticker").loc["NVDA", "overheat"] == "🔴 1/1"
+    redlines(svc, "NVDA", "overheat: 3\n")
+    ov = svc.overview()
+    assert ov.watch.set_index("ticker").loc["NVDA", "thesis"] == BAD_FILE
+    assert any(n.startswith("NVDA 的红线文件有误") for n in ov.notes)
+
+
+def test_update_fetches_facts_and_insider_for_redline_tickers(tmp_path):
+    from vibetrader.models import Fact
+
+    redlines(tmp_path, "MSFT")
+    fact = Fact("MSFT", 1, "cash", 5e9, date(2025, 12, 31), "10-Q", "q", date(2026, 1, 5), "Cash")
+    events = FakeEvents(filings={"MSFT": []}, facts={"MSFT": [fact]})
+    (tmp_path / "holdings.csv").write_text(HEADER + "\n".join(HOLDINGS) + "\n", encoding="utf-8")
+    svc = Service(
+        Settings(tmp_path, research_dir=tmp_path / "research"),
+        provider=FakeProvider(BARS),
+        today=lambda: TODAY,
+        events=(events, events),
+    )
+    svc.run_update()
+    assert svc.redline_tickers() == ["MSFT"]
+    assert [f.item for f in svc.store.get_facts("MSFT")] == ["cash"]
+    assert svc.store.last_ok_fetch("MSFT insider") is not None
+    assert svc.facts("AAPL")[1] == NO_VALUATION_FACTS
+    assert "红线文件" in NO_VALUATION_FACTS

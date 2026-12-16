@@ -29,6 +29,7 @@ from vibetrader.market.events import (
 from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
 from vibetrader.models import Trade
+from vibetrader.redlines.params import list_redline_tickers
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.valuation.params import list_tickers
 
@@ -296,6 +297,7 @@ def main() -> None:
                 *(h.ticker for h in book.holdings),
                 *load_watchlist(settings.watchlist_path),
                 *list_tickers(settings.research_dir),
+                *list_redline_tickers(settings.research_dir),
             ]
         )
     )
@@ -304,8 +306,11 @@ def main() -> None:
     report = run_update(YahooProvider(), store, starts, today, datetime.now())
     earnings, filings = default_event_providers(settings)
     events = run_events_update(earnings, filings, store, event_tickers([], watchlist), today, datetime.now())
-    facts = run_facts_update(filings, store, list_tickers(settings.research_dir), datetime.now())
-    report = UpdateReport(report.results + events.results + facts.results)
+    redline_tickers = list_redline_tickers(settings.research_dir)
+    sec_tickers = sorted({*list_tickers(settings.research_dir), *redline_tickers})
+    facts = run_facts_update(filings, store, sec_tickers, datetime.now())
+    insider = run_insider_update(filings, store, redline_tickers, today, datetime.now())
+    report = UpdateReport(report.results + events.results + facts.results + insider.results)
     record_account_snapshot(store, book)
     for r in report.results:
         print(f"{'OK  ' if r.ok else 'FAIL'} {r.ticker:<8} {r.message}")
