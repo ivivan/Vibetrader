@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
@@ -59,6 +60,21 @@ from vibetrader.valuation.report import (
 SIGNAL_COLUMNS = ["rsi14", "above_sma50", "above_sma200", "macd_above_signal", "atr_pct", "volume_ratio"]
 EARNINGS_SOON_DAYS = 14
 NEXT_EARNINGS_COLUMNS = ["next_earnings", "earnings_timing", "days_to_earnings"]
+OVERVIEW_COLUMNS = [
+    "ticker",
+    "weight",
+    "market_value",
+    "day_change_pct",
+    "close",
+    "unrealized_pct",
+    "band",
+    "weighted",
+    "weighted_vs_price",
+    *NEXT_EARNINGS_COLUMNS,
+]
+WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
+BAD_FILE = "文件有误"
+NO_VALUATION_FACTS = "只有建立了估值文件的股票才会获取 SEC 财报数据。"
 FILING_VIEW_COLUMNS = ["filed", "ticker", "form", "description", "url", "accession"]
 TRADE_COLUMNS = [
     "date",
@@ -84,6 +100,17 @@ class DailyReview:
     warnings: list[str]
     upcoming_earnings: pd.DataFrame  # held tickers reporting within EARNINGS_SOON_DAYS
     new_filings: pd.DataFrame  # filed since the previous market close
+
+
+@dataclass
+class Overview:
+    """Every stock in one place: open positions by weight, plus watched / valued stocks not held."""
+
+    day: date | None  # latest stored trading day
+    account: dict | None  # snapshot.account_on for that day (None: no trades or prices)
+    holdings: pd.DataFrame  # OVERVIEW_COLUMNS, weight descending
+    watch: pd.DataFrame  # WATCH_COLUMNS, by ticker
+    notes: list[str]  # plain-Chinese problems worth a look (bad valuation file, missing or old price)
 
 
 @dataclass
@@ -206,9 +233,9 @@ class Service:
             if p.shares == 0:
                 continue
             if p.price_date is None:
-                warnings.append(f"No price for {p.ticker} on or before {day}")
+                warnings.append(f"{p.ticker} 在 {day} 及之前没有价格")
             elif p.stale:
-                warnings.append(f"{p.ticker} price is from {p.price_date}")
+                warnings.append(f"{p.ticker} 的最新价格是 {p.price_date} 的")
 
         # trades since the previous market close (so weekend-dated trades show on the next market day)
         _, prev = snapshot.market_days(prices, day)
@@ -446,23 +473,7 @@ class Service:
         folder = self._research(ticker)
         vf = load_valuation(Path(file) if file is not None else valuation_path(folder.parent, ticker))
         tk = ticker.upper()  # prices are fetched by folder name
-        what_if = price is not None
-        if what_if:
-            price_date = self.today()
-        else:
-            close, price_date = snapshot.close_on_or_before(self.store.get_prices([tk]), tk, self.today())
-            price = None if price_date is None else close
-        facts = fix_share_scale(vf, facts_by_item(self.store.get_facts(tk)))
-        tnx, tnx_date = snapshot.close_on_or_before(self.store.get_prices(["^TNX"]), "^TNX", self.today())
-        result = evaluate(
-            vf,
-            price,
-            price_date,
-            self.today(),
-            what_if=what_if,
-            facts=facts,
-            tnx=None if tnx_date is None else tnx,
-        )
+        result, facts = self._evaluate(vf, tk, price)
         if vf.ticker != tk:
             result.checks.insert(0, Check("error", f"参数文件写的代码是 {vf.ticker}，但所在文件夹是 {tk}"))
         log = folder / "changelog.md"
@@ -485,6 +496,125 @@ class Service:
             tree_lines(vf, result),
             cash_lines(vf, result),
         )
+
+    def _evaluate(
+        self, vf: ValuationFile, tk: str, price: float | None = None
+    ) -> tuple[ValuationResult, dict]:
+        """The file against the latest stored close (or a what-if price), with SEC facts and the 10-year yield."""
+        what_if = price is not None
+        if what_if:
+            price_date = self.today()
+        else:
+            close, price_date = snapshot.close_on_or_before(self.store.get_prices([tk]), tk, self.today())
+            price = None if price_date is None else close
+        facts = fix_share_scale(vf, facts_by_item(self.store.get_facts(tk)))
+        tnx, tnx_date = snapshot.close_on_or_before(self.store.get_prices(["^TNX"]), "^TNX", self.today())
+        result = evaluate(
+            vf,
+            price,
+            price_date,
+            self.today(),
+            what_if=what_if,
+            facts=facts,
+            tnx=None if tnx_date is None else tnx,
+        )
+        return result, facts
+
+    # --- stock-centred views --------------------------------------------------------------------------------
+    def _valuation_cells(self, tk: str) -> tuple[dict, str | None]:
+        """Band, weighted value and its gap to the price for the overview; a note instead when the file is bad."""
+        nan = float("nan")
+        try:
+            vf = load_valuation(valuation_path(Path(self.settings.research_dir), tk))
+        except ValueError as e:  # ValuationError names the file and the field
+            return {"band": BAD_FILE, "weighted": nan, "weighted_vs_price": nan}, f"{tk} 的估值文件有误：{e}"
+        r, _ = self._evaluate(vf, tk)
+        weighted = nan if r.weighted is None else r.weighted
+        gap = weighted / r.price - 1 if r.price and not math.isnan(weighted) else nan
+        return {"band": r.band, "weighted": weighted, "weighted_vs_price": gap}, None
+
+    def overview(self) -> Overview:
+        """Open positions by weight and the other stocks the app knows, with their valuation at a glance."""
+        day = self.latest_day()
+        if day is None:
+            return Overview(
+                None, None, pd.DataFrame(columns=OVERVIEW_COLUMNS), pd.DataFrame(columns=WATCH_COLUMNS), []
+            )
+        trades = self._trades()
+        prices = self.store.get_prices()
+        account = snapshot.account_on(trades, prices, day) if trades else None
+        notes: list[str] = []
+        valued = self.valuation_tickers()
+        cells = {}
+        for tk in valued:
+            cells[tk], note = self._valuation_cells(tk)
+            if note:
+                notes.append(note)
+        empty = {"band": None, "weighted": float("nan"), "weighted_vs_price": float("nan")}
+
+        h = self.holdings(day)
+        rows = []
+        for p in h.itertuples() if not h.empty else []:
+            if p.price_date is None:
+                notes.append(f"{p.ticker} 没有价格数据")
+            elif p.stale:
+                notes.append(f"{p.ticker} 的最新价格是 {p.price_date} 的")
+            rows.append({**p._asdict(), **cells.get(p.ticker, empty)})
+        holdings = pd.DataFrame(rows, columns=list(h.columns) + list(empty)) if rows else pd.DataFrame()
+        holdings = (
+            holdings.sort_values("weight", ascending=False, na_position="last").reset_index(drop=True)
+            if rows
+            else pd.DataFrame(columns=OVERVIEW_COLUMNS)
+        )
+
+        held = set(holdings["ticker"])
+        watch_rows = []
+        for tk in sorted({*self._watchlist(), *valued} - held):
+            close, pdate = snapshot.close_on_or_before(prices, tk, day)
+            s = self._closes(tk, day)
+            prev = s.iloc[-2] if len(s) >= 2 else float("nan")
+            close = close if pdate is not None else float("nan")
+            watch_rows.append(
+                {
+                    "ticker": tk,
+                    "day_change_pct": close / prev - 1 if prev else float("nan"),
+                    "close": close,
+                    **cells.get(tk, empty),
+                }
+            )
+        watch = pd.DataFrame(watch_rows, columns=["ticker", "day_change_pct", "close", *empty])
+        watch = watch.merge(self.next_earnings(list(watch["ticker"])), on="ticker", how="left")
+        return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
+
+    def universe(self) -> list[str]:
+        """Every ticker with a stock page: held by weight, valued, watched, then traded but closed."""
+        held: list[str] = []
+        if self.latest_day() is not None:
+            h = self.holdings()
+            if not h.empty:
+                held = list(h.sort_values("weight", ascending=False, na_position="last")["ticker"])
+        traded = [t.ticker for t in self._raw_trades() if t.ticker]
+        return [
+            t.upper() for t in dict.fromkeys([*held, *self.valuation_tickers(), *self._watchlist(), *traded])
+        ]
+
+    def facts(self, ticker: str) -> tuple[pd.DataFrame | None, str | None]:
+        """Latest SEC facts in plain words, or why there are none; works without (or with a broken) valuation file."""
+        tk = ticker.upper()
+        facts = facts_by_item(self.store.get_facts(tk))
+        if not facts:
+            return None, NO_VALUATION_FACTS if tk not in self.valuation_tickers() else self._facts_note(tk)
+        try:
+            facts = fix_share_scale(
+                load_valuation(valuation_path(Path(self.settings.research_dir), tk)), facts
+            )
+        except (
+            ValueError,
+            OSError,
+            TypeError,
+        ):  # no file, a bad file or no research folder: show them unscaled
+            pass
+        return facts_table(facts), None
 
     def changes(self, ticker: str) -> ChangesView:
         """What changed since the valuation file was written (local data only), for an update proposal."""

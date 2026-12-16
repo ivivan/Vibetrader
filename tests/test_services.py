@@ -10,7 +10,7 @@ from vibetrader.config import Settings
 from vibetrader.market.events import FakeEvents
 from vibetrader.market.provider import FakeProvider
 from vibetrader.models import EarningsEvent, Filing, LedgerError, Split
-from vibetrader.services import Service
+from vibetrader.services import BAD_FILE, NO_VALUATION_FACTS, OVERVIEW_COLUMNS, WATCH_COLUMNS, Service
 
 TODAY = date(2026, 1, 9)
 HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
@@ -106,7 +106,7 @@ def test_daily_review_lists_position_sold_out_that_day(tmp_path):
 def test_daily_review_warns_on_missing_price(tmp_path):
     svc = make(tmp_path, provider=FakeProvider(BARS, fail={"MSFT"}))
     r = svc.daily_review(date(2026, 1, 5))
-    assert any("MSFT" in w for w in r.warnings)
+    assert any(w.startswith("MSFT 在 2026-01-05 及之前没有价格") for w in r.warnings)
     assert math.isnan(r.account["total"])
 
 
@@ -527,3 +527,69 @@ def test_shares_filed_in_thousands_shown_scaled(tmp_path):
     assert row["数值"] == "24.40B" and "千股" in row["XBRL 标签"]
     comparison = svc.changes("NVDA").comparison
     assert "24.40B" in set(comparison["最新财报"])
+
+
+def test_overview_sorted_by_weight_with_valuation_columns(tmp_path):
+    ov = make_research(tmp_path).overview()
+    assert list(ov.holdings.columns) == OVERVIEW_COLUMNS
+    assert list(ov.holdings["ticker"]) == ["AAPL", "MSFT"]  # $1050 vs $1000
+    w = ov.holdings["weight"].tolist()
+    assert w == sorted(w, reverse=True)
+    assert ov.account is not None and "total" in ov.account and ov.day == TODAY
+    assert ov.holdings["band"].isna().all()  # no valuation files for holdings
+
+
+def test_overview_watch_has_valuation_only_tickers(tmp_path):
+    ov = make_research(tmp_path).overview()
+    assert list(ov.watch.columns) == WATCH_COLUMNS
+    assert list(ov.watch["ticker"]) == ["AMZN", "NVDA"]
+    nvda = ov.watch.set_index("ticker").loc["NVDA"]
+    assert nvda["band"] and nvda["close"] == 62
+    # the file has no probabilities: no weighted value, and the gap stays NaN (never 0)
+    assert math.isnan(nvda["weighted"]) and math.isnan(nvda["weighted_vs_price"])
+
+
+def test_overview_weighted_gap_uses_the_valuation_price(tmp_path):
+    svc = make_research(tmp_path)
+    path = tmp_path / "research" / "NVDA" / "valuation.yaml"
+    path.write_text(VALUATION + "probabilities: {bear: 0.25, base: 0.5, bull: 0.25}\n", encoding="utf-8")
+    nvda = svc.overview().watch.set_index("ticker").loc["NVDA"]
+    assert nvda["weighted"] > 0
+    assert nvda["weighted_vs_price"] == pytest.approx(nvda["weighted"] / 62 - 1)
+
+
+def test_overview_bad_file_is_a_note_not_an_error(tmp_path):
+    svc = make_research(tmp_path)
+    (tmp_path / "research" / "NVDA" / "valuation.yaml").write_text("ticker: NVDA\n", encoding="utf-8")
+    ov = svc.overview()
+    assert ov.watch.set_index("ticker").loc["NVDA", "band"] == BAD_FILE
+    assert any(n.startswith("NVDA 的估值文件有误") for n in ov.notes)
+
+
+def test_overview_missing_price_is_nan_and_noted(tmp_path):
+    svc = make_research(tmp_path, provider=FakeProvider({**BARS, "NVDA": daily(62)}, fail={"MSFT"}))
+    ov = svc.overview()
+    msft = ov.holdings.set_index("ticker").loc["MSFT"]
+    assert math.isnan(msft["close"]) and "MSFT 没有价格数据" in ov.notes
+
+
+def test_universe_order_and_dedup(tmp_path):
+    svc = make_research(tmp_path, events=(EVENTS, EVENTS))
+    u = svc.universe()
+    assert u == ["AAPL", "MSFT", "NVDA", "AMZN"]
+
+
+def test_universe_includes_closed_positions(tmp_path):
+    svc = make(tmp_path, trades=[*TRADES, "2026-01-07,SELL,AAPL,10,110,,,swing,broker-a,"])
+    assert svc.universe() == ["MSFT", "AMZN", "AAPL"]
+
+
+def test_facts_without_valuation_file_explains(tmp_path):
+    table, note = make_research(tmp_path).facts("AAPL")
+    assert table is None and note == NO_VALUATION_FACTS
+
+
+def test_facts_with_valuation_file_uses_facts_note(tmp_path):
+    svc = make_research(tmp_path)
+    table, note = svc.facts("nvda")
+    assert table is None and note == svc._facts_note("NVDA") != NO_VALUATION_FACTS
