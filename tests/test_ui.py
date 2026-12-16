@@ -139,7 +139,7 @@ def _stock(t):
     return at.run(timeout=30)
 
 
-TABS = ["概况", "估值", "检验", "消息与财报"]
+TABS = ["概况", "估值", "检验", "消息与财报", "论文与红线"]
 
 
 @pytest.mark.parametrize(
@@ -298,3 +298,57 @@ def test_stock_summary_shows_sector_not_realized(populated):
 
 def test_no_trades_page():
     assert not (UI / "views" / "trades.py").exists()
+
+
+AAPL_REDLINES = """
+buy_reason: 测试买入理由
+overheat:
+  - text: 股价高于牛市情景价值
+    check: {type: price_above_value, scenario: bull}
+thesis_broken:
+  - text: 核心产品被禁售
+    status: {state: hit, checked: 2020-01-01, note: 已发生}
+watch:
+  - 下一季财报
+"""
+
+
+def _markdown(at) -> str:
+    return "\n".join(m.value for m in at.markdown)
+
+
+def test_redlines_tab_shows_lines(populated, research):
+    (research / "AAPL").mkdir()
+    (research / "AAPL" / "redlines.yaml").write_text(AAPL_REDLINES, encoding="utf-8")
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    text = _markdown(at)
+    assert "🔴 **核心产品被禁售**" in text and "（待复核）" in text  # an 8-K came after the 2020 check
+    assert "⚪ **股价高于牛市情景价值**" in text
+    assert "测试买入理由" in text and "下一季财报" in text
+    assert [h.value for h in at.subheader if h.value in ("过热", "论文破裂")] == ["过热", "论文破裂"]
+
+
+def test_redlines_tab_without_file(populated):
+    at = _stock("AAPL")
+    assert any("还没有红线" in i.value for i in at.info)
+
+
+def test_redlines_tab_bad_file(populated, research):
+    (research / "AAPL").mkdir()
+    (research / "AAPL" / "redlines.yaml").write_text("overheat: 3\n", encoding="utf-8")
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    assert any(e.value.startswith("红线文件有误") for e in at.error)
+
+
+def test_valuation_tab_points_to_redlines(populated):
+    at = _stock("RKLB")
+    assert any("观察项与证伪条件已移到「论文与红线」" in m.value for m in at.markdown)
+
+
+def test_overview_has_redline_columns(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    held = at.dataframe[0].value
+    assert {"overheat", "thesis"} <= set(held.columns)
+    assert held.set_index("ticker").loc["AAPL", "overheat"] == "—（未写）"

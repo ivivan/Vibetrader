@@ -33,6 +33,7 @@ from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
 from vibetrader.market.provider import PriceProvider
+from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
 from vibetrader.redlines.params import RedLinesError, list_redline_tickers, load_redlines, redlines_path
 from vibetrader.store.sqlite import PriceStore

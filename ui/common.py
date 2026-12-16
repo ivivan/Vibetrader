@@ -103,6 +103,8 @@ OVERVIEW_LABELS = {
     "band": st.column_config.TextColumn("估值区间"),
     "weighted": st.column_config.NumberColumn("加权估值", format="dollar"),
     "weighted_vs_price": st.column_config.NumberColumn("相对现价", format="percent"),
+    "overheat": st.column_config.TextColumn("过热", help="过热红线：最差状态与已越过/总数"),
+    "thesis": st.column_config.TextColumn("论文", help="论文破裂红线：最差状态与已越过/总数"),
     "next_earnings": st.column_config.DateColumn("下次财报"),
     "earnings_timing": st.column_config.TextColumn("时间"),
     "days_to_earnings": st.column_config.NumberColumn("距今天数", format="%d"),

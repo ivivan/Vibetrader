@@ -13,6 +13,7 @@ from ui.common import (
     require_data,
 )
 from vibetrader import charts
+from vibetrader.services import RED_LINE_ICONS
 
 SCENARIO = {"bear": "熊市", "base": "基准", "bull": "牛市"}
 NO_FILE = "还没有估值文件。需要时让 Claude 用 scenario-valuation 技能建立。"
@@ -168,13 +169,7 @@ def valuation_tab(t: str) -> None:
         st.subheader("敏感性（基准情景，每股价值）")
         st.dataframe(view.sensitivity, hide_index=True)
 
-    left, right = st.columns(2)
-    with left:
-        st.subheader("观察项")
-        st.markdown("\n".join(f"{i}. {w}" for i, w in enumerate(vf.watch, 1)) or "—")
-    with right:
-        st.subheader("证伪条件")
-        st.markdown("\n".join(f"- {w}" for w in vf.invalidation) or "—")
+    st.markdown("观察项与证伪条件已移到「论文与红线」。")
 
     st.subheader("变更记录（最新在前）")
     if view.history is not None:
@@ -241,7 +236,36 @@ def news_tab(t: str) -> None:
         )
 
 
-tabs = st.tabs(["概况", "估值", "检验", "消息与财报"])
+def redlines_tab(t: str) -> None:
+    v = guard(lambda: svc.redlines(t))
+    if v is None:
+        st.info("还没有红线：让 Claude 用 scenario-valuation 技能起草一份。")
+        return
+    if v.error:
+        st.error(f"红线文件有误：{v.error}")
+        return
+    if v.buy_reason:
+        st.markdown(f"**买入理由：** {v.buy_reason}")
+    st.caption(
+        "🟢 正常　🟡 接近　🔴 已越过　⚪ 没有数据或尚未核查。自动检验每次打开都重新计算；文字红线由 Claude 在每次更新时核查。"
+    )
+    for title, lines in (("过热", v.overheat), ("论文破裂", v.thesis_broken)):
+        st.subheader(title)
+        if not lines:
+            st.markdown("—")
+            continue
+        st.markdown(
+            "\n".join(
+                f"- {RED_LINE_ICONS[r.state]} **{r.text}** — {r.message}"
+                + ("（待复核）" if r.review_due else "")
+                for r in lines
+            )
+        )
+    st.subheader("观察")
+    st.markdown("\n".join(f"{i}. {w}" for i, w in enumerate(v.watch, 1)) or "—")
+
+
+tabs = st.tabs(["概况", "估值", "检验", "消息与财报", "论文与红线"])
 with tabs[0]:
     summary_tab(ticker)
 with tabs[1]:
@@ -250,3 +274,5 @@ with tabs[2]:
     checks_tab()
 with tabs[3]:
     news_tab(ticker)
+with tabs[4]:
+    redlines_tab(ticker)
