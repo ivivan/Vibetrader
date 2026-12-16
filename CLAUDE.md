@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Vibetrader is a personal (single-user) toolkit for the owner's US stock trading. v1 is an end-of-day review:
 daily Yahoo prices + a hand-kept holdings snapshot (`holdings.csv`) → a local Streamlit app. Scope is expected to grow (strategy review,
 risk view, focus list, broker CSV import, FastAPI UI). Design and plan: `docs/superpowers/specs/`,
-`docs/superpowers/plans/`. Not yet a git repo (owner will init later).
+`docs/superpowers/plans/`. What comes next (steps 2–4, deferred issues): `docs/roadmap.md`. Not yet a git repo (owner will init later).
 
 ## Commands (Windows, Python 3.12, run from repo root)
 
@@ -50,7 +50,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   not recorded.
 - **Account history** = `account_snapshots` table: each price update stores the latest market day's total, cash and
   invested (`update.record_account_snapshot`; that day's row is replaced on re-run; skipped while a held price is
-  missing). 每日复盘's chart shows once there are 2 snapshots.
+  missing). 每日复盘's chart shows once there are 2 snapshots. Its day picker (`Service.review_days`) starts at the
+  file's newest `updated` date (cash row included): earlier days would value today's holdings at old prices.
 - **Update job** (`update._update_one`): first download or a newly seen split → full replace of that ticker's
   prices with splits recorded in the same transaction (`PriceStore.replace_history`); otherwise re-fetch from
   the last stored day (corrects bars saved mid-session) and backfill if an older trade moved the start earlier.

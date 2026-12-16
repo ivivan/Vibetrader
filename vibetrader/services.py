@@ -179,6 +179,14 @@ class Service:
             days = self.store.get_prices()["date"]
         return sorted(set(days))
 
+    def review_days(self) -> list[date]:
+        """Days 每日复盘 offers: market days from the holdings file's newest date on. Earlier days would value
+        today's holdings at old prices. No date in the file, or none of those days stored yet → the latest day."""
+        days = self.trading_days()
+        start = self._raw_book().updated
+        recent = [d for d in days if start and d >= start]
+        return recent or days[-1:]
+
     def latest_day(self) -> date | None:
         days = self.trading_days()
         return days[-1] if days else None

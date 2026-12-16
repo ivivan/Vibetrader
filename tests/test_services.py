@@ -191,6 +191,25 @@ def test_ledger_error_propagates(tmp_path):
 def test_empty_store(tmp_path):
     svc = Service(Settings(tmp_path), provider=FakeProvider({}), today=lambda: TODAY, events=(EVENTS, None))
     assert svc.latest_day() is None and svc.trading_days() == []
+    assert svc.review_days() == []
+
+
+def test_review_days_start_at_the_newest_file_date(tmp_path):
+    # earlier days would value today's holdings at old prices
+    svc = make(tmp_path)
+    assert svc.review_days() == [date(2026, 1, d) for d in (5, 6, 7, 8, 9)]
+
+
+def test_review_days_count_the_cash_row_date(tmp_path):
+    svc = make(tmp_path, holdings=[*HOLDINGS[:2], "CASH,8000,,现金,broker-a,2026-01-08,"])
+    assert svc.review_days() == [date(2026, 1, 8), date(2026, 1, 9)]
+
+
+def test_review_days_without_dates_or_after_the_last_close_show_the_latest_day(tmp_path):
+    svc = make(tmp_path, holdings=["AAPL,10,100,科技,broker-a,,"])
+    assert svc.review_days() == [TODAY]
+    svc = make(tmp_path, holdings=["AAPL,10,100,科技,broker-a,2026-01-10,"])  # a Saturday
+    assert svc.review_days() == [TODAY]
 
 
 # --- events ---------------------------------------------------------------------------------------------
