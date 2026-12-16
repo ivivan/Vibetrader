@@ -275,3 +275,10 @@ def test_valuation_page_shows_cash_check(populated, tmp_path):
 def test_pages_have_chinese_titles(populated, page, title):
     at = AppTest.from_file(str(UI / "views" / page)).run(timeout=30)
     assert not at.exception and at.title[0].value == title
+
+
+def test_stock_page_switches_every_time(populated):
+    at = _stock("AAPL")
+    for t in ["AMZN", "RKLB", "AAPL", "AMZN"]:
+        at.selectbox[0].select(t).run(timeout=30)
+        assert at.selectbox[0].value == t and at.query_params["t"] == t

@@ -530,6 +530,9 @@ class Service:
             return {"band": BAD_FILE, "weighted": nan, "weighted_vs_price": nan}, f"{tk} 的估值文件有误：{e}"
         r, _ = self._evaluate(vf, tk)
         weighted = nan if r.weighted is None else r.weighted
+        if r.price_from_file:  # no stored close: no gap next to a missing price; the band is the file price's
+            band = f"{r.band}（按参数文件价格）" if r.band else r.band
+            return {"band": band, "weighted": weighted, "weighted_vs_price": nan}, None
         gap = weighted / r.price - 1 if r.price and not math.isnan(weighted) else nan
         return {"band": r.band, "weighted": weighted, "weighted_vs_price": gap}, None
 
@@ -562,7 +565,7 @@ class Service:
             rows.append({**p._asdict(), **cells.get(p.ticker, empty)})
         holdings = pd.DataFrame(rows, columns=list(h.columns) + list(empty)) if rows else pd.DataFrame()
         holdings = (
-            holdings.sort_values("weight", ascending=False, na_position="last").reset_index(drop=True)
+            holdings.sort_values("market_value", ascending=False, na_position="last").reset_index(drop=True)
             if rows
             else pd.DataFrame(columns=OVERVIEW_COLUMNS)
         )
@@ -592,7 +595,7 @@ class Service:
         if self.latest_day() is not None:
             h = self.holdings()
             if not h.empty:
-                held = list(h.sort_values("weight", ascending=False, na_position="last")["ticker"])
+                held = list(h.sort_values("market_value", ascending=False, na_position="last")["ticker"])
         traded = [t.ticker for t in self._raw_trades() if t.ticker]
         return [
             t.upper() for t in dict.fromkeys([*held, *self.valuation_tickers(), *self._watchlist(), *traded])

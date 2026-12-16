@@ -593,3 +593,20 @@ def test_facts_with_valuation_file_uses_facts_note(tmp_path):
     svc = make_research(tmp_path)
     table, note = svc.facts("nvda")
     assert table is None and note == svc._facts_note("NVDA") != NO_VALUATION_FACTS
+
+
+def test_overview_gap_is_nan_when_only_the_file_price_exists(tmp_path):
+    svc = make_research(tmp_path, provider=FakeProvider({**BARS}, fail={"NVDA"}))
+    path = tmp_path / "research" / "NVDA" / "valuation.yaml"
+    path.write_text(VALUATION + "probabilities: {bear: 0.25, base: 0.5, bull: 0.25}\n", encoding="utf-8")
+    nvda = svc.overview().watch.set_index("ticker").loc["NVDA"]
+    assert math.isnan(nvda["close"]) and nvda["weighted"] > 0
+    assert math.isnan(nvda["weighted_vs_price"])  # never a number next to a missing price
+    assert nvda["band"].endswith("（按参数文件价格）")
+
+
+def test_overview_order_by_value_survives_a_missing_price(tmp_path):
+    trades = [*TRADES, "2026-01-05,BUY,AMZN,100,50,,,,broker-a,"]
+    svc = make(tmp_path, trades=trades, provider=FakeProvider(BARS, fail={"MSFT"}))
+    assert list(svc.overview().holdings["ticker"]) == ["AMZN", "AAPL", "MSFT"]  # weights are all NaN here
+    assert svc.universe()[:3] == ["AMZN", "AAPL", "MSFT"]

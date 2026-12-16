@@ -32,13 +32,17 @@ if asked and asked not in universe:
     st.info(f"没有找到 {asked}，先显示 {universe[0]}。")
 holdings = guard(svc.holdings)
 held = set(holdings["ticker"]) if not holdings.empty else set()
+# The selector keeps its own state (a fixed key). The URL's ticker is applied only when it is new (a link from
+# 总览, a bookmark), so a pick in the selector is never overridden by the previous URL.
+if asked in universe and st.session_state.get("stock_applied") != asked:
+    st.session_state["stock_ticker"] = asked
+if st.session_state.get("stock_ticker") not in universe:
+    st.session_state["stock_ticker"] = universe[0]
 ticker = st.selectbox(
-    "股票",
-    universe,
-    index=universe.index(asked) if asked in universe else 0,
-    format_func=lambda t: f"{t}（持有）" if t in held else t,
+    "股票", universe, key="stock_ticker", format_func=lambda t: f"{t}（持有）" if t in held else t
 )
 st.query_params["t"] = ticker
+st.session_state["stock_applied"] = ticker
 
 # the valuation is computed once and shared by the 估值, 检验 and 消息与财报 tabs
 view, error, changes = None, None, None
