@@ -161,3 +161,16 @@ def test_last_ok_fetch(store):
     store.log_fetch("RKLB facts", True, "ok", datetime(2026, 8, 1, 9))
     store.log_fetch("RKLB facts", False, "boom", datetime(2026, 8, 2, 9))
     assert store.last_ok_fetch("RKLB facts") == datetime(2026, 8, 1, 9)
+
+
+def test_account_snapshot_upsert_keeps_one_row_per_day(tmp_path):
+    from datetime import date
+
+    s = PriceStore(tmp_path / "m.db")
+    assert s.account_snapshots().empty
+    s.save_account_snapshot(date(2026, 1, 5), 100.0, 10.0, 90.0)
+    s.save_account_snapshot(date(2026, 1, 5), 120.0, 10.0, 110.0)  # same day, later numbers
+    s.save_account_snapshot(date(2026, 1, 6), 130.0, 10.0, 120.0)
+    df = s.account_snapshots()
+    assert list(df.columns) == ["date", "total", "cash", "invested"]
+    assert list(df["date"]) == [date(2026, 1, 5), date(2026, 1, 6)] and list(df["total"]) == [120.0, 130.0]

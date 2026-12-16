@@ -293,3 +293,42 @@ def test_facts_due_when_revenue_stored_without_cash_flow(store):
     new = FakeEvents(facts={"RKLB": [rev, ocf]})
     assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=1)).results[0].ok
     assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
+
+
+def _book(tmp_path, body):
+    from vibetrader.ledger.holdings import read_holdings
+
+    path = tmp_path / "holdings.csv"
+    path.write_text("ticker,shares,avg_cost,sector,account,updated,note\n" + body, encoding="utf-8")
+    return read_holdings(path)
+
+
+def _bars(close):
+    days = [date(2026, 1, 5), date(2026, 1, 6)]
+    return pd.DataFrame(
+        {"date": days, "open": close, "high": close, "low": close, "close": close, "volume": 1.0}
+    )
+
+
+def test_record_account_snapshot_on_latest_day(store, tmp_path):
+    from vibetrader.update import record_account_snapshot
+
+    store.upsert_prices("AAPL", _bars(110.0))
+    day = record_account_snapshot(store, _book(tmp_path, "AAPL,10,90,,A,,\nCASH,500,,,A,,\n"))
+    snap = store.account_snapshots().iloc[-1]
+    assert day == date(2026, 1, 6) and snap["date"] == day
+    assert (snap["total"], snap["cash"], snap["invested"]) == (1600.0, 500.0, 1100.0)
+
+
+def test_record_account_snapshot_skips_missing_price(store, tmp_path):
+    from vibetrader.update import record_account_snapshot
+
+    store.upsert_prices("AAPL", _bars(110.0))
+    assert record_account_snapshot(store, _book(tmp_path, "AAPL,10,90,,A,,\nMSFT,1,1,,A,,\n")) is None
+    assert store.account_snapshots().empty
+
+
+def test_record_account_snapshot_without_prices(store, tmp_path):
+    from vibetrader.update import record_account_snapshot
+
+    assert record_account_snapshot(store, _book(tmp_path, "CASH,500,,,A,,\n")) is None
