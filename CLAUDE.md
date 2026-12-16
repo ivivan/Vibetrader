@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Vibetrader is a personal (single-user) toolkit for the owner's US stock trading. v1 is an end-of-day review:
 daily Yahoo prices + a hand-kept holdings snapshot (`holdings.csv`) → a local Streamlit app. Scope is expected to grow (strategy review,
 risk view, focus list, broker CSV import, FastAPI UI). Design and plan: `docs/superpowers/specs/`,
-`docs/superpowers/plans/`. Not yet a git repo (owner will init later).
+`docs/superpowers/plans/`. What comes next (steps 2–4, deferred issues): `docs/roadmap.md`. Not yet a git repo (owner will init later).
 
 ## Commands (Windows, Python 3.12, run from repo root)
 
