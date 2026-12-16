@@ -103,13 +103,24 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   benchmarks but are not companies: no events, never in holdings or watchlist; evidence only, never auto-applied to
   parameters (the one computed use: ^TNX + 7 points is the default rate inside the cash-flow check, which never
   changes a value).
+- **Red lines (论文与红线)** (`vibetrader/redlines/`, design `docs/superpowers/specs/2026-12-16-redlines-design.md`):
+  `research/<T>/redlines.yaml` (optional `buy_reason`; `overheat` and `thesis_broken` lines; `watch`) →
+  `params.load_redlines`. A line has `check` (automatic: `price_above_value`, `hot_momentum`, `share_growth`,
+  `revenue_growth`, `cash_runway`, `insider_selling`; menu in `params.CHECK_TYPES`) or a written `status` (state, checked,
+  note) set by Claude at each update. `checks.check_line` → ok/near/hit/unknown + one Chinese sentence; "near" rules
+  are in code; missing data is unknown, never ok. `Service.redlines()` → 个股 tab 论文与红线; 总览 columns 过热 / 论文
+  (`checks.summary`, e.g. `🔴 1/3`). Watch lists moved here from `valuation.yaml` (the loader still accepts the old
+  fields; report and briefing point to the red lines). Red-line tickers join the price/event update, get SEC facts,
+  and their Form 4s from the last 90 days are parsed once (`market/insider.py`, tables `insider_trades` /
+  `insider_parsed`, fetch-log rows `"<T> insider"`). Facts also keep `shares_outstanding_prior` (about a year
+  earlier) and `revenue_q1`…`revenue_q10` (newest first; a fourth quarter = year − nine months).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
   short-term investments, debt, minority interest, quarterly and 12-month revenue, 12-month operating cash flow,
   capex and stock-based pay) with form, filing and tag.
   Fallback tags: the newest period wins, the preferred tag on a tie. Revenue prefers `Revenues` (the total) over contract revenue, which
-  leaves out e.g. a stablecoin issuer's reserve interest. Fetched only for valuation tickers, after
+  leaves out e.g. a stablecoin issuer's reserve interest. Fetched only for valuation and red-line tickers, after
   filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, or 30 days old). Facts are
   shown beside the valuation and feed the engine's reality check (`evaluate(..., facts=)`: yearly revenue
   growth needed, share-count change vs today; warning above 40%/yr). Facts never edit the YAML.

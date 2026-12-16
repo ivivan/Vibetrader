@@ -227,7 +227,7 @@ EV = 目标年度合并收入 × EV/Sales
 在本仓库里更新一只股票的估值时，按以下顺序执行（命令在仓库根目录运行；Mac 用 `.venv/bin/python`，Windows 用 `.venv/Scripts/python`）：
 
 1. `python -m vibetrader.update`：价格、10 年/3 个月美债收益率、VIX、财报日期、SEC 申报文件和财报数据。
-2. `python -m vibetrader.valuation <T> --changes`：自参数文件日期以来的变化简报（价格与价格带、市场环境、申报文件、财报、最新财报数据与参数对比、待核实清单）。这是本次更新的事实底稿起点。
+2. `python -m vibetrader.valuation <T> --changes`：自参数文件日期以来的变化简报（价格与价格带、市场环境、申报文件、财报、最新财报数据与参数对比、待核实的文字红线与观察项）。这是本次更新的事实底稿起点。
 3. 对简报中每份 10-Q/10-K/8-K 运行 `python -m vibetrader.valuation <T> --read-filing <编号>`，在保存的文本中读需要的部分（新闻稿 EX-99、资产负债表、流动性、股本、债务）。SEC 网站拒绝无联系人的请求，不要直接网页抓取 sec.gov。
 4. 网络搜索申报文件覆盖不到的内容：产品/项目里程碑、合同与订单、并购进展、分析师目标价与一致预期、利率与政策。每条信息必须带链接、日期和类别（事实 / 指引 / 一致预期 / 假设）。
 5. 按 §4 的处理顺序把每条信息映射到参数：先核实事实，再判断影响路径，再调参数；三个情景都要重新考虑。
@@ -245,7 +245,7 @@ EV = 目标年度合并收入 × EV/Sales
 - `--changes` 中的每个财报数字都标明了 XBRL 标签；看起来不合理的（例如债务极小、现金突增）先用 10-Q 原文核对，再决定是否引用。
 - 利率和 VIX 的变化是证据，不自动改参数；若据此调整倍数或折现率，在提案里写明理由。
 - 同一天的第二份提案加 `-2` 后缀，旧提案不覆盖；提案文件保留作为记录。
-- 报告、简报和提案都是中文：每一句都用中文写，不中英混写。公司名、产品名、代码和行业缩写（Neutron、USDC、EV/Sales、SEC）可以保留；参数文件中的 `notes`、`narratives`、`watch`、`invalidation` 同样用中文。
+- 报告、简报和提案都是中文：每一句都用中文写，不中英混写。公司名、产品名、代码和行业缩写（Neutron、USDC、EV/Sales、SEC）可以保留；参数文件中的 `notes`、`narratives` 和红线文件的全部文字同样用中文。
 - 概率优先用 `probability_tree`（两个事件）而不是直接写 `probabilities`：
   ```yaml
   probability_tree:
@@ -256,6 +256,35 @@ EV = 目标年度合并收入 × EV/Sales
 - 文件用 `probability_tree` 时，每次更新都重新评估两个事件：写出旧 p → 新 p 及证据（`--changes` 第 6 节会列出这两个事件）。
 - 现金流检验（报告“现金流检验”，只作对照）出现 25% 以上的警告时，提案必须回应：说明为什么这个长期自由现金流率可以达到，
   或下调收入 / 倍数。它不改变估值，也不和估值混合。
+
+### 论文与红线（`research/<T>/redlines.yaml`）
+
+观察清单与失效条件不再写在 `valuation.yaml` 里，统一放在红线文件（设计见 `docs/superpowers/specs/2026-12-16-redlines-design.md`）。没有估值文件的股票也可以有红线文件。
+
+```yaml
+ticker: RKLB
+buy_reason: 一句话的买入理由（主题、消息、价格）     # 可选
+overheat:                                             # 过热：价格跑在故事前面，考虑止盈
+  - text: 股价高于牛市情景价值
+    check: {type: price_above_value, scenario: bull}
+  - text: RSI 超过 70 且高于 200 日均线 50% 以上
+    check: {type: hot_momentum, rsi: 70, above_ma200: 0.5}
+thesis_broken:                                        # 论文破裂：买入的理由不在了
+  - text: 一年内流通股数增加超过 10%
+    check: {type: share_growth, max: 0.10}
+  - text: Neutron 明确延至 2028 以后                   # 文字红线：没有 check，由 Claude 核查
+    status: {state: ok, checked: 2026-12-16, note: 公司仍称 2027 年首飞}
+watch:
+  - 需要跟踪但不构成红线的事项
+```
+
+- 自动检验只能用这六种：`price_above_value`（scenario）、`hot_momentum`（rsi、above_ma200）、`share_growth`（max）、`revenue_growth`（min、quarters，默认 2）、`cash_runway`（min_years）、`insider_selling`（min_usd、days，默认 90；只计非 10b5-1 计划的公开市场卖出）。“接近”的规则写在代码里，文件里不填。
+- 过热线通常用 `price_above_value`（bull）和 `hot_momentum`（70、0.5）。论文破裂线优先用能自动检验的；其余写成文字红线，要具体、可验证、有时间点。
+- 外国公司（NOK、CCJ、NTDOY 等）没有 SEC 财报数据和 Form 4：只写价格类检验和文字红线。
+- 阈值按公司情况定：例如内部人士卖出的金额要相对公司市值和过去的卖出规模来定，写在提案理由里。
+- **第一次起草：** 写 `research/<T>/proposals/<YYYY-MM-DD>-redlines.yaml` 和 `<YYYY-MM-DD>-redlines-proposal.md`（每条红线和阈值都写理由），停下来请本人审批；批准后复制为 `research/<T>/redlines.yaml`，在 `changelog.md` 追加一行。
+- **每次更新：** `--changes` 第 6 节列出所有文字红线和观察项；在更新提案里为每条文字红线写新的 `status`（state：ok / near / hit，checked 为当天，note 一句中文说明证据），阈值的修改也放在同一份提案里。审批后与 `valuation.yaml` 一起写入。
+- 个股页「论文与红线」标签和总览的「过热」「论文」两列显示结果；文字红线在最新申报文件之后还没有核查时显示“待复核”。
 
 提案骨架：
 
@@ -293,7 +322,7 @@ status: proposed
 | 日期 | 新信息 | 影响路径 | 调整参数 | 对估值影响 | 置信度 |
 |---|---|---|---|---|---|
 
-## 6. 观察清单与失效条件的修改
+## 6. 红线文件的修改（文字红线的新 status、阈值变化、新增或删除的红线）
 ```
 
 ---

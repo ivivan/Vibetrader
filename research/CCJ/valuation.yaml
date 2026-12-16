@@ -38,18 +38,6 @@ bands:
 
 sensitivity: [ebitda, ev_ebitda]
 
-watch:
-  - 2027 年 2 月 12 日财报：2026 年全年调整后 EBITDA（估计约 17.6 亿加元）与 2027 年交付量、实现价格、Westinghouse 份额指引
-  - 铀现货（11 月约 90 美元/磅）与长期价格（约 96–99 美元/磅）
-  - Key Lake 检修后的恢复情况与单位成本（第三季度生产现金成本升至 40.73 加元/磅）
-  - Westinghouse：美韩 1,200 亿美元框架能否变成确定合同，波兰与其他欧洲项目进度
-  - 加元兑美元汇率：每变动 5%，美元口径的价值约变动 5%
-
-invalidation:
-  - 铀长期价格跌破 80 美元/磅
-  - 美国 AP1000 新建计划被取消或长期搁置
-  - Cigar Lake 或 McArthur River 出现重大停产
-
 notes:
   conclusion: 首次建立估值。Cameco 是盈利的铀矿与核燃料公司，并持有 Westinghouse 49%；股价从 1 月约 135 美元跌到约 64 美元，主要来自市场情绪、加息与 AI 板块回调，而铀价本身仍处高位。现价接近基准，需要实现价格上升与 Westinghouse 新订单来兑现。
   thesis: EBITDA ≈ 铀交付量 × 实现价格 − 成本 + 燃料服务 + Westinghouse 49% 份额；实现价格因长期合同而滞后于市场价格
