@@ -119,7 +119,7 @@ def test_service_not_cached_across_reruns(tmp_path, monkeypatch):
 def test_daily_shows_earnings_and_filings(populated):
     at = AppTest.from_file(str(UI / "views" / "daily.py")).run(timeout=30)
     heads = [h.value for h in at.subheader]
-    assert any("Upcoming earnings" in h for h in heads) and any("filings" in h.lower() for h in heads)
+    assert any("财报" in h for h in heads) and any("SEC 申报" in h for h in heads)
     assert not at.exception
 
 
@@ -267,3 +267,11 @@ def test_valuation_page_shows_cash_check(populated, tmp_path):
     assert not at.exception, at.exception
     assert any(h.value == "现金流检验" for h in at.subheader)
     assert any("只作对照" in c.value for c in at.caption)
+
+
+@pytest.mark.parametrize(
+    "page,title", [("daily.py", "每日复盘"), ("trades.py", "交易记录"), ("status.py", "数据状态")]
+)
+def test_pages_have_chinese_titles(populated, page, title):
+    at = AppTest.from_file(str(UI / "views" / page)).run(timeout=30)
+    assert not at.exception and at.title[0].value == title

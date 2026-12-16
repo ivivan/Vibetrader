@@ -2,7 +2,17 @@ from datetime import timedelta
 
 import streamlit as st
 
-from ui.common import EARNINGS_CONFIG, FILING_CONFIG, MONEY, fmt, get_service, guard, money, pct, require_data
+from ui.common import (
+    EARNINGS_CONFIG,
+    FILING_CONFIG,
+    TRADE_LABELS,
+    fmt,
+    get_service,
+    guard,
+    money,
+    pct,
+    require_data,
+)
 from vibetrader import charts
 
 SCENARIO = {"bear": "熊市", "base": "基准", "bull": "牛市"}
@@ -101,7 +111,7 @@ def summary_tab(t: str) -> None:
     if trades.empty:
         st.caption("这个区间内没有交易。")
     else:
-        st.dataframe(trades, hide_index=True, column_config={"price": MONEY, "amount": MONEY, "fees": MONEY})
+        st.dataframe(trades, hide_index=True, column_config=TRADE_LABELS)
 
 
 def valuation_tab(t: str) -> None:

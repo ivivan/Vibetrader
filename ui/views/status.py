@@ -3,30 +3,30 @@ import streamlit as st
 from ui.common import get_service, guard
 
 svc = get_service()
-st.title("Data status")
-st.caption(f"Data folder: {svc.settings.data_dir.resolve()}")
+st.title("数据状态")
+st.caption(f"数据文件夹：{svc.settings.data_dir.resolve()}")
 if not svc.sec_configured():
     st.warning(
-        f"SEC filings are off: {svc.sec_problem()}.\n\n"
-        "SEC requires a contact on every request: create "
-        f"`{svc.settings.settings_path}` with\n\n"
+        f"SEC 申报文件已关闭：{svc.sec_problem()}。\n\n"
+        "SEC 要求每次请求都附带联系人：新建 "
+        f"`{svc.settings.settings_path}`，内容为\n\n"
         '```toml\n[sec]\ncontact = "Your Name you@yourmail.com"\n```\n\n'
-        "(see `examples/settings.toml`). It is sent only to sec.gov."
+        "（参考 `examples/settings.toml`）。联系人只会发送给 sec.gov。"
     )
 
-if st.button("Update prices", type="primary"):
-    with st.spinner("Fetching prices and earnings (Yahoo) and filings (SEC)..."):
+if st.button("更新价格", type="primary"):
+    with st.spinner("正在获取价格和财报日期（Yahoo）以及申报文件（SEC）……"):
         report = guard(svc.run_update)
     for r in report.failed:
         st.error(f"{r.ticker}: {r.message}")
     ok = len(report.results) - len(report.failed)
-    st.success(f"{ok} of {len(report.results)} updates succeeded.")
+    st.success(f"{len(report.results)} 项更新中成功 {ok} 项。")
 
 status = svc.data_status()
 latest = svc.latest_day()
-st.caption(f"Latest trading day in store: {latest or 'none'}")
+st.caption(f"已保存的最新交易日：{latest or '无'}")
 if status.empty:
-    st.info("Nothing fetched yet. Press **Update prices**.")
+    st.info("还没有获取过数据。点击「更新价格」。")
 else:
     st.dataframe(
         status.style.apply(
@@ -36,4 +36,13 @@ else:
             axis=1,
         ),
         hide_index=True,
+        column_config={
+            "ticker": st.column_config.TextColumn("项目"),
+            "last_date": st.column_config.DateColumn("最新价格日期"),
+            "last_fetch_at": st.column_config.TextColumn("最近获取时间"),
+            "ok": st.column_config.CheckboxColumn("成功"),
+            "message": st.column_config.TextColumn("信息", width="large"),
+            "kind": st.column_config.TextColumn("类别"),
+            "stale": st.column_config.CheckboxColumn("过期"),
+        },
     )

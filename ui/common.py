@@ -21,11 +21,11 @@ NUM = st.column_config.NumberColumn(format="%.2f")
 # technical signal columns shared by the holdings and watchlist tables
 SIGNAL_CONFIG = {
     "rsi14": st.column_config.NumberColumn("RSI(14)", format="%.0f"),
-    "above_sma50": st.column_config.CheckboxColumn("> 50d avg"),
-    "above_sma200": st.column_config.CheckboxColumn("> 200d avg"),
-    "macd_above_signal": st.column_config.CheckboxColumn("MACD > signal"),
-    "atr_pct": st.column_config.NumberColumn("ATR %", format="percent"),
-    "volume_ratio": st.column_config.NumberColumn("Vol / 20d avg", format="%.2fx"),
+    "above_sma50": st.column_config.CheckboxColumn("高于 50 日均线"),
+    "above_sma200": st.column_config.CheckboxColumn("高于 200 日均线"),
+    "macd_above_signal": st.column_config.CheckboxColumn("MACD 高于信号线"),
+    "atr_pct": st.column_config.NumberColumn("ATR 占价格", format="percent"),
+    "volume_ratio": st.column_config.NumberColumn("成交量 / 20 日均量", format="%.2fx"),
 }
 
 
@@ -62,19 +62,26 @@ def pct(v: float | None) -> str:
 
 
 FILING_CONFIG = {
-    "url": st.column_config.LinkColumn("Document", display_text="open"),
-    "description": st.column_config.TextColumn("What", width="large"),
+    "filed": st.column_config.DateColumn("申报日期"),
+    "ticker": st.column_config.TextColumn("代码"),
+    "form": st.column_config.TextColumn("类型"),
+    "url": st.column_config.LinkColumn("文件", display_text="打开"),
+    "description": st.column_config.TextColumn("内容", width="large"),
     "accession": None,  # hide
 }
 EARNINGS_CONFIG = {
-    "eps_estimate": st.column_config.NumberColumn("EPS estimate", format="%.2f"),
-    "eps_reported": st.column_config.NumberColumn("EPS reported", format="%.2f"),
-    "surprise_pct": st.column_config.NumberColumn("Surprise %", format="%.1f%%"),
+    "ticker": st.column_config.TextColumn("代码"),
+    "date": st.column_config.DateColumn("日期"),
+    "timing": st.column_config.TextColumn("时间"),
+    "days": st.column_config.NumberColumn("距今天数", format="%d"),
+    "eps_estimate": st.column_config.NumberColumn("预期 EPS", format="%.2f"),
+    "eps_reported": st.column_config.NumberColumn("实际 EPS", format="%.2f"),
+    "surprise_pct": st.column_config.NumberColumn("超预期 %", format="%.1f%%"),
 }
 NEXT_EARNINGS_CONFIG = {
-    "next_earnings": st.column_config.DateColumn("Next earnings"),
-    "earnings_timing": st.column_config.TextColumn("When"),
-    "days_to_earnings": st.column_config.NumberColumn("Days to earnings", format="%d"),
+    "next_earnings": st.column_config.DateColumn("下次财报"),
+    "earnings_timing": st.column_config.TextColumn("时间"),
+    "days_to_earnings": st.column_config.NumberColumn("距今天数", format="%d"),
 }
 
 
@@ -99,4 +106,17 @@ OVERVIEW_LABELS = {
     "next_earnings": st.column_config.DateColumn("下次财报"),
     "earnings_timing": st.column_config.TextColumn("时间"),
     "days_to_earnings": st.column_config.NumberColumn("距今天数", format="%d"),
+}
+
+TRADE_LABELS = {
+    "date": st.column_config.DateColumn("日期"),
+    "action": st.column_config.TextColumn("操作"),
+    "ticker": st.column_config.TextColumn("代码"),
+    "shares": st.column_config.NumberColumn("股数", format="%.2f"),
+    "price": st.column_config.NumberColumn("价格", format="dollar"),
+    "amount": st.column_config.NumberColumn("金额", format="dollar"),
+    "fees": st.column_config.NumberColumn("费用", format="dollar"),
+    "strategy": st.column_config.TextColumn("策略"),
+    "account": st.column_config.TextColumn("账户"),
+    "note": st.column_config.TextColumn("备注"),
 }

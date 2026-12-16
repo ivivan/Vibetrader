@@ -45,8 +45,8 @@ says so); prices and earnings dates still update.
 ## Valuations
 
 Each stock you value has a folder `research/<TICKER>/` with `valuation.yaml` (bear/base/bull inputs, price
-bands, watch list; see `research/RKLB/valuation.yaml`), `changelog.md` and `reports/`. The app's **Valuation**
-page recomputes it against the latest close; from the command line:
+bands, watch list; see `research/RKLB/valuation.yaml`), `changelog.md` and `reports/`. The app's **个股** page (估值 tab)
+recomputes it against the latest close; from the command line:
 
 ```bash
 .venv/Scripts/python -m vibetrader.valuation            # list stocks with a valuation file
@@ -64,16 +64,21 @@ To bring a valuation up to date (usually in a Claude Code session using the `sce
 
 Proposals are written to `research/<TICKER>/proposals/`; nothing in `valuation.yaml` changes until you approve.
 
-Numbers may be written as `2.2B`, `750M`, `25%`. Stocks with a valuation file get prices on **Update prices**,
+Numbers may be written as `2.2B`, `750M`, `25%`. Stocks with a valuation file get prices on **更新价格**,
 and, once the SEC contact is set, the latest reported facts from their filings (cash, debt, shares, revenue).
-The page compares each scenario with them ("base needs revenue to grow 82% a year"); `--facts` prints them.
+The 检验 tab compares each scenario with them ("base needs revenue to grow 82% a year"); `--facts` prints them.
 
 ## Daily routine
 
 ```bash
-.venv/Scripts/python -m vibetrader.update        # prices, earnings dates, SEC filings (or the button on Data status)
+.venv/Scripts/python -m vibetrader.update        # prices, earnings dates, SEC filings (or the button on 数据状态)
 .venv/Scripts/python -m streamlit run ui/streamlit_app.py
 ```
 
 Run from the repo root so `.streamlit/config.toml` applies (app stays on localhost, no usage statistics).
+The app opens on **总览** (every stock: holdings by weight, then watched or valued stocks, with the valuation band
+and weighted value). Click a row for its **个股** page: tabs 概况 (position, chart, trades), 估值, 检验 (reality
+and cash-flow checks, inputs vs latest filings) and 消息与财报 (changes since the valuation, earnings, filings, SEC
+facts). Other pages: 每日复盘, 交易记录, 数据状态. Add a stock by putting it in `trades.csv`, `watchlist.csv` or
+`research/<TICKER>/` and refreshing.
 Try it on the sample data with `VIBETRADER_DATA_DIR=examples`.

@@ -1,16 +1,16 @@
 import streamlit as st
 
-from ui.common import MONEY, get_service, guard
+from ui.common import TRADE_LABELS, get_service, guard
 
 svc = get_service()
-st.title("Trades")
+st.title("交易记录")
 
 all_trades = guard(svc.trades)
 if all_trades.empty:
-    st.info("No trades yet. Fill in trades.csv in your data folder.")
+    st.info("还没有交易：在数据文件夹里的 trades.csv 填写。")
     st.stop()
 
-ALL = "All"
+ALL = "全部"
 
 
 def options(col: str) -> list[str]:
@@ -18,10 +18,10 @@ def options(col: str) -> list[str]:
 
 
 c = st.columns(4)
-dates = c[0].date_input("Date range", value=(all_trades["date"].min(), all_trades["date"].max()))
-ticker = c[1].selectbox("Ticker", options("ticker"))
-strategy = c[2].selectbox("Strategy", options("strategy"))
-account = c[3].selectbox("Account", options("account"))
+dates = c[0].date_input("日期范围", value=(all_trades["date"].min(), all_trades["date"].max()))
+ticker = c[1].selectbox("代码", options("ticker"))
+strategy = c[2].selectbox("策略", options("strategy"))
+account = c[3].selectbox("账户", options("account"))
 
 start, end = (dates[0], dates[1]) if len(dates) == 2 else (dates[0], None)
 df = svc.trades(
@@ -31,5 +31,5 @@ df = svc.trades(
     strategy=None if strategy == ALL else strategy,
     account=None if account == ALL else account,
 )
-st.caption(f"{len(df)} of {len(all_trades)} rows")
-st.dataframe(df, hide_index=True, column_config={"price": MONEY, "amount": MONEY, "fees": MONEY})
+st.caption(f"显示 {len(df)} 行，共 {len(all_trades)} 行")
+st.dataframe(df, hide_index=True, column_config=TRADE_LABELS)

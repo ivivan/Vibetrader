@@ -62,6 +62,12 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   reloads edited modules on the next rerun, but a cached instance keeps running the old code (this caused
   stale-code errors twice). `ui.common.get_service()` builds a fresh one per run. Even uncached, edits under `vibetrader/` (outside the app's
   `ui/` folder) are not always reloaded by a running server: restart Streamlit after changing engine code.
+- **Pages (stock-centred, design `docs/superpowers/specs/2026-12-16-stock-centred-ui-design.md`):** 总览
+  (`views/overview.py`, default; `Service.overview()`: holdings by weight + watched/valued stocks, band and weighted
+  value; a row click opens the stock page), 个股 (`views/stock.py`, ticker in `?t=`; tabs 概况 / 估值 / 检验 /
+  消息与财报; `Service.universe()` lists every ticker, `Service.facts()` works without a valuation file), 每日复盘,
+  交易记录, 数据状态. New per-stock features get their own tab, not more sections in 估值. UI text is Chinese
+  (labels via `column_config`; service frames keep English column names); error details may stay English.
 - `ui/` is an installed package (`ui.common`) so pages work both under `st.navigation` and `AppTest`.
   Page scripts live in `ui/views/`, never `ui/pages/`: a `pages/` folder beside the entry script switches Streamlit
   to legacy multipage mode, so `streamlit_app.py` (st.navigation, wide layout) never runs (`test_no_legacy_pages_folder`).
