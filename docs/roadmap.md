@@ -30,8 +30,8 @@ The owner decided:
 |---|---|---|
 | 1 | Stock-centred UI: 总览 + 个股 with tabs | Done, merged (`2026-12-16-stock-centred-ui-design.md`) |
 | — | holdings.csv instead of a trade log; 按行业 allocation; daily account snapshots | Done, merged (`2026-12-16-holdings-snapshot-design.md`) |
-| — | 每日复盘 day picker starts at the holdings file's newest date | Done on branch `fix/daily-review-days`, **not merged yet** (420 tests pass) |
-| 2 | Thesis and red lines (论文与红线) | Next. Discuss with the owner before designing |
+| — | 每日复盘 day picker starts at the holdings file's newest date | Done, merged |
+| 2 | Thesis and red lines (论文与红线) | Design approved 2026-12-16 (`2026-12-16-redlines-design.md`); plan next |
 | 3 | Quality check (质量体检) | Later |
 | 4 | Small checks and move attribution | Later |
 
