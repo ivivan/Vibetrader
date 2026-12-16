@@ -13,7 +13,7 @@ from vibetrader.models import EarningsEvent, Filing
 from vibetrader.services import Service
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-PAGES = ["overview.py", "daily.py", "holdings.py", "position.py", "trades.py", "status.py", "valuation.py"]
+PAGES = ["overview.py", "stock.py", "daily.py", "trades.py", "status.py"]
 FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
 HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
 TODAY = date.today()
@@ -93,7 +93,7 @@ def test_overview_shows_bad_file_note(populated, research):
     assert not at.exception and any("估值文件有误" in w.value for w in at.warning)
 
 
-@pytest.mark.parametrize("page", ["overview.py", "daily.py", "holdings.py", "position.py"])
+@pytest.mark.parametrize("page", ["overview.py", "stock.py", "daily.py"])
 def test_pages_with_empty_store_show_info(tmp_path, monkeypatch, page):
     monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD, update=False)))
     at = AppTest.from_file(str(UI / "views" / page)).run(timeout=30)
@@ -137,8 +137,54 @@ def test_status_page_survives_malformed_settings(populated, monkeypatch):
     assert not at.exception and any("not valid" in w.value for w in at.warning)
 
 
+def _stock(t):
+    at = AppTest.from_file(str(UI / "views" / "stock.py"))
+    at.query_params["t"] = t
+    return at.run(timeout=30)
+
+
+TABS = ["概况", "估值", "检验", "消息与财报"]
+
+
+@pytest.mark.parametrize(
+    "t", ["AAPL", "RKLB", "AMZN", "rklb"]
+)  # held, valuation-only, watch-only, lower case
+def test_stock_page_tabs_render(populated, t):
+    at = _stock(t)
+    assert not at.exception, at.exception
+    assert [tab.label for tab in at.tabs] == TABS
+    assert at.selectbox[0].value == t.upper()
+
+
+def test_stock_page_without_valuation_says_so(populated):
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    assert any("还没有估值文件" in i.value for i in at.info)
+    assert any("只有建立了估值文件" in c.value for c in at.caption)
+    assert any(m.label == "持股" for m in at.metric)
+
+
+def test_stock_page_bad_file_keeps_other_tabs(populated, research):
+    (research / "RKLB" / "valuation.yaml").write_text("ticker: RKLB\n", encoding="utf-8")
+    at = _stock("RKLB")
+    assert not at.exception, at.exception
+    assert any("估值文件有误" in e.value for e in at.error)
+    assert any(h.value.startswith("SEC 申报文件") for h in at.subheader)
+
+
+def test_stock_page_unknown_ticker_falls_back(populated):
+    at = _stock("ZZZZ")
+    assert not at.exception and at.selectbox[0].value == "AAPL"
+    assert any("ZZZZ" in i.value for i in at.info)
+
+
+def test_stock_page_shows_changes_since_valuation(populated):
+    at = _stock("RKLB")
+    assert any(h.value == "自估值以来的变化" for h in at.subheader)
+
+
 def test_valuation_page_shows_rklb(populated):
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert not at.exception, at.exception
     assert at.selectbox[0].value == "RKLB"
     assert any("$45.71" in str(df.value.values) for df in at.dataframe)
@@ -146,15 +192,15 @@ def test_valuation_page_shows_rklb(populated):
 
 
 def test_valuation_page_writes_report(populated, research):
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
-    at.button[0].click().run(timeout=30)
+    at = _stock("RKLB")
+    next(b for b in at.button if b.label == "写报告").click().run(timeout=30)
     assert not at.exception
     assert list((research / "RKLB" / "reports").glob("*-recompute.md"))
 
 
 def test_valuation_page_bad_file(populated, research):
     (research / "RKLB" / "valuation.yaml").write_text("ticker: RKLB\n", encoding="utf-8")
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert not at.exception and any("as_of" in e.value for e in at.error)
 
 
@@ -162,7 +208,7 @@ def test_valuation_page_no_files(populated, research):
     import shutil
 
     shutil.rmtree(research / "RKLB")
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert not at.exception and len(at.info) > 0
 
 
@@ -180,16 +226,16 @@ def _seed_facts(data_dir):
 
 def test_valuation_page_shows_facts_and_reality(populated, tmp_path):
     _seed_facts(tmp_path)
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert not at.exception, at.exception
     heads = [h.value for h in at.subheader]
-    assert any("SEC" in h for h in heads) and any("Reality check" in h for h in heads)
+    assert any("SEC" in h for h in heads) and any(h == "现实检验" for h in heads)
     assert any("$2.13B" in str(df.value.values) for df in at.dataframe)
     assert any("比现在" in m.value for m in at.markdown)
 
 
 def test_valuation_page_explains_missing_facts(populated):
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert any("SEC" in c.value for c in at.caption)
 
 
@@ -197,9 +243,9 @@ def test_valuation_page_shows_version_bands_and_implied(populated, research):
     (research / "RKLB" / "changelog.md").write_text(
         "| 日期 | 新信息 | 置信度 |\n|---|---|---|\n| 2026-09-23 | 转录报告 | 中 |\n", encoding="utf-8"
     )
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert not at.exception, at.exception
-    assert "参数版本 2026-09-23" in at.title[0].value
+    assert any("参数版本 2026-09-23" in h.value for h in at.subheader)
     assert any("远期 EV/Sales" in i.value for i in at.info)
     assert any("2026-09-23" in i.value and "转录报告" in i.value for i in at.info)
     bands = [df.value for df in at.dataframe if "价格带" in df.value.columns]
@@ -212,12 +258,12 @@ def test_no_legacy_pages_folder():
     """A `pages/` folder next to the entry script switches Streamlit to its legacy multipage mode: the entry script
     (st.navigation, set_page_config(layout="wide")) never runs and pages render narrow under file names."""
     assert not (UI / "pages").exists()
-    assert (UI / "views" / "valuation.py").exists()
+    assert (UI / "views" / "stock.py").exists()
 
 
 def test_valuation_page_shows_cash_check(populated, tmp_path):
     _seed_facts(tmp_path)
-    at = AppTest.from_file(str(UI / "views" / "valuation.py")).run(timeout=30)
+    at = _stock("RKLB")
     assert not at.exception, at.exception
     assert any(h.value == "现金流检验" for h in at.subheader)
     assert any("只作对照" in c.value for c in at.caption)
