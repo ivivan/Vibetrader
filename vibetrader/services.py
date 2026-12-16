@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -21,19 +21,25 @@ from vibetrader.config import (
     sec_contact,
     sec_setup_problem,
 )
-from vibetrader.importers.manual_csv import ManualCsvImporter, load_watchlist
-from vibetrader.ledger.positions import adjust_for_splits, cash_as_of
+from vibetrader.importers.manual_csv import load_watchlist
+from vibetrader.ledger.holdings import (
+    Book,
+    account_value,
+    adjust_holdings_for_splits,
+    positions_frame,
+    read_holdings,
+)
 from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
 from vibetrader.market.provider import PriceProvider
-from vibetrader.models import Trade
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.update import (
     SEC_SETUP_MESSAGE,
     UpdateReport,
     default_event_providers,
     event_tickers,
+    record_account_snapshot,
     run_events_update,
     run_facts_update,
     run_update,
@@ -76,25 +82,12 @@ WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_valu
 BAD_FILE = "文件有误"
 NO_VALUATION_FACTS = "只有建立了估值文件的股票才会获取 SEC 财报数据。"
 FILING_VIEW_COLUMNS = ["filed", "ticker", "form", "description", "url", "accession"]
-TRADE_COLUMNS = [
-    "date",
-    "action",
-    "ticker",
-    "shares",
-    "price",
-    "amount",
-    "fees",
-    "strategy",
-    "account",
-    "note",
-]
 
 
 @dataclass
 class DailyReview:
     day: date
     account: dict | None
-    trades: pd.DataFrame
     positions: pd.DataFrame
     benchmarks: dict[str, float]
     warnings: list[str]
@@ -107,7 +100,7 @@ class Overview:
     """Every stock in one place: open positions by weight, plus watched / valued stocks not held."""
 
     day: date | None  # latest stored trading day
-    account: dict | None  # snapshot.account_on for that day (None: no trades or prices)
+    account: dict | None  # account_value for that day (None: no holdings and no cash)
     holdings: pd.DataFrame  # OVERVIEW_COLUMNS, weight descending
     watch: pd.DataFrame  # WATCH_COLUMNS, by ticker
     notes: list[str]  # plain-Chinese problems worth a look (bad valuation file, missing or old price)
@@ -131,13 +124,6 @@ class ValuationView:
     model_label: str = ""  # plain name of the model, e.g. 远期 EV/Sales
     tree: list[str] = field(default_factory=list)  # the two events behind the probabilities, plain words
     cash: list[str] = field(default_factory=list)  # cash-flow check lines (a check only), plain words
-
-
-def _trades_frame(trades: list[Trade]) -> pd.DataFrame:
-    rows = [{k: v for k, v in asdict(t).items() if k in TRADE_COLUMNS} for t in trades]
-    df = pd.DataFrame(rows, columns=TRADE_COLUMNS)
-    df["action"] = df["action"].astype(str)
-    return df
 
 
 def _status_kind(name: str) -> str:
@@ -168,12 +154,16 @@ class Service:
         self.store = PriceStore(settings.db_path)
 
     # --- inputs -------------------------------------------------------------------------------------------
-    def _raw_trades(self) -> list[Trade]:
-        path = self.settings.trades_path
-        return ManualCsvImporter().read(path) if path.exists() else []
+    def _raw_book(self) -> Book:
+        path = self.settings.holdings_path
+        return read_holdings(path) if path.exists() else Book([], 0.0)
 
-    def _trades(self) -> list[Trade]:
-        return adjust_for_splits(self._raw_trades(), self.store.get_splits())
+    def _book(self) -> Book:
+        """holdings.csv, split-adjusted (empty when the file doesn't exist yet)."""
+        return adjust_holdings_for_splits(self._raw_book(), self.store.get_splits())
+
+    def _held(self) -> list[str]:
+        return [h.ticker for h in self._raw_book().holdings]
 
     def _watchlist(self) -> list[str]:
         return load_watchlist(self.settings.watchlist_path)
@@ -197,58 +187,36 @@ class Service:
         return as_of or self.latest_day() or self.today()
 
     # --- views --------------------------------------------------------------------------------------------
-    def account_history(self, start: date | None = None, end: date | None = None) -> pd.DataFrame:
-        trades = self._trades()
-        if not trades:
-            return pd.DataFrame(columns=snapshot.HISTORY_COLUMNS)
-        start = start or min(t.date for t in trades)
-        return snapshot.account_history(trades, self.store.get_prices(), start, self._as_of(end))
+    def account_history(self, end: date | None = None) -> pd.DataFrame:
+        """The account's value per day, as stored by each price update (date, total, cash, invested)."""
+        h = self.store.account_snapshots()
+        return h[h["date"] <= end].reset_index(drop=True) if end is not None else h
 
     def benchmark_prices(self, start: date | None = None, end: date | None = None) -> pd.DataFrame:
         return self.store.get_prices(list(BENCHMARKS), start=start, end=end)
 
     def daily_review(self, day: date) -> DailyReview:
-        trades = self._trades()
+        book = self._book()
         prices = self.store.get_prices()
-        account = snapshot.account_on(trades, prices, day) if trades else None
-
-        positions = snapshot.positions_table(trades, prices, day)
-        # positions fully sold since the previous close still contributed to the day's P&L
-        sold_out = {
-            tk: v
-            for tk, v in snapshot.day_pnl(trades, prices, day).items()
-            if tk not in set(positions["ticker"])
-        }
-        if sold_out:
-            extra = pd.DataFrame(
-                {"ticker": list(sold_out), "shares": 0.0, "day_pnl": list(sold_out.values())}
-            )
-            positions = pd.concat([positions.astype(object), extra], ignore_index=True)
-            positions["day_pnl"] = positions["day_pnl"].astype(float)
+        account = account_value(book, prices, day) if book.holdings or book.cash else None
+        positions = positions_frame(book, prices, day)
         positions = positions.sort_values("day_pnl", ascending=False, na_position="last").reset_index(
             drop=True
         )
         warnings = []
         for p in positions.itertuples():
-            if p.shares == 0:
-                continue
             if p.price_date is None:
                 warnings.append(f"{p.ticker} 在 {day} 及之前没有价格")
             elif p.stale:
                 warnings.append(f"{p.ticker} 的最新价格是 {p.price_date} 的")
-
-        # trades since the previous market close (so weekend-dated trades show on the next market day)
         _, prev = snapshot.market_days(prices, day)
-        raw = [t for t in self._raw_trades() if (prev is None or t.date > prev) and t.date <= day]
-        held = list(positions.loc[positions["shares"] != 0, "ticker"])
-        upcoming = self.upcoming_earnings(as_of=day, tickers=held)
+        upcoming = self.upcoming_earnings(as_of=day, tickers=list(positions["ticker"]))
         new_filings = self.filings(
             self._event_tickers(), since=prev + timedelta(days=1) if prev else day, until=day
         )
         return DailyReview(
             day=day,
             account=account,
-            trades=_trades_frame(raw),
             positions=positions,
             benchmarks=snapshot.benchmark_changes(prices, BENCHMARKS, day),
             warnings=warnings,
@@ -267,7 +235,7 @@ class Service:
 
     def holdings(self, as_of: date | None = None) -> pd.DataFrame:
         as_of = self._as_of(as_of)
-        df = snapshot.positions_table(self._trades(), self.store.get_prices(), as_of)
+        df = positions_frame(self._book(), self.store.get_prices(), as_of)
         ind = pd.DataFrame(
             [{**indicators(self._closes(t, as_of)), **self._signals(t, as_of)} for t in df["ticker"]],
             index=df.index,
@@ -277,43 +245,24 @@ class Service:
         out = pd.concat([df, ind], axis=1)
         return out.merge(self.next_earnings(list(out["ticker"])), on="ticker", how="left")
 
-    def allocation(self, by: Literal["ticker", "strategy"]) -> pd.DataFrame:
-        as_of = self._as_of(None)
-        h = self.holdings(as_of)
-        if by == "strategy":
-            labels = [s.split(", ")[0] if s else "(none)" for s in h["strategies"]]
-        else:
-            labels = list(h["ticker"])
-        df = pd.DataFrame({"label": labels, "market_value": list(h["market_value"])})
+    def allocation(self, by: Literal["ticker", "sector"]) -> pd.DataFrame:
+        book = self._book()
+        h = positions_frame(book, self.store.get_prices(), self._as_of(None))
+        labels = [s or "未分类" for s in h["sector"]] if by == "sector" else list(h["ticker"])
+        df = pd.DataFrame(
+            {"label": labels, "market_value": list(h["market_value"])}, columns=["label", "market_value"]
+        )
         df = df.groupby("label", as_index=False, sort=False)["market_value"].sum(min_count=1)
-        cash = pd.DataFrame({"label": ["Cash"], "market_value": [cash_as_of(self._trades(), as_of)]})
-        df = pd.concat([df, cash], ignore_index=True)
+        if book.cash:
+            df = pd.concat(
+                [df, pd.DataFrame({"label": ["现金"], "market_value": [book.cash]})], ignore_index=True
+            )
         df["weight"] = df["market_value"] / df["market_value"].sum(skipna=False)
         return df
 
-    def position_detail(self, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-        prices = technicals.add_technicals(self.store.get_prices([ticker]))
-        trades = _trades_frame([t for t in self._raw_trades() if t.ticker == ticker])
-        return prices, trades
-
-    def trades(
-        self,
-        start: date | None = None,
-        end: date | None = None,
-        ticker: str | None = None,
-        strategy: str | None = None,
-        account: str | None = None,
-    ) -> pd.DataFrame:
-        out = [
-            t
-            for t in self._raw_trades()
-            if (start is None or t.date >= start)
-            and (end is None or t.date <= end)
-            and (ticker is None or t.ticker == ticker)
-            and (strategy is None or t.strategy == strategy)
-            and (account is None or t.account == account)
-        ]
-        return _trades_frame(out)
+    def position_detail(self, ticker: str) -> pd.DataFrame:
+        """Daily bars with technical indicators."""
+        return technicals.add_technicals(self.store.get_prices([ticker]))
 
     def watchlist_table(self, as_of: date | None = None) -> pd.DataFrame:
         as_of = self._as_of(as_of)
@@ -353,7 +302,7 @@ class Service:
 
     # --- events -------------------------------------------------------------------------------------------
     def _event_tickers(self) -> list[str]:
-        return event_tickers(self._raw_trades(), self._tracked())
+        return event_tickers([], [*self._held(), *self._tracked()])
 
     def _future_earnings(self, tickers: list[str], as_of: date) -> pd.DataFrame:
         e = self.store.get_earnings(tickers)
@@ -446,13 +395,14 @@ class Service:
 
             self.provider = YahooProvider()
         today = self.today()
-        starts = tickers_to_update(self._raw_trades(), self._tracked(), today)
+        starts = tickers_to_update([], [*self._held(), *self._tracked()], today)
         report = run_update(self.provider, self.store, starts, today, datetime.now())
         earnings, filings = self.events or default_event_providers(self.settings)
         events = run_events_update(
             earnings, filings, self.store, self._event_tickers(), today, datetime.now()
         )
         facts = run_facts_update(filings, self.store, self.valuation_tickers(), datetime.now())
+        record_account_snapshot(self.store, self._raw_book())
         return UpdateReport(report.results + events.results + facts.results)
 
     # --- valuation ----------------------------------------------------------------------------------------
@@ -543,9 +493,9 @@ class Service:
             return Overview(
                 None, None, pd.DataFrame(columns=OVERVIEW_COLUMNS), pd.DataFrame(columns=WATCH_COLUMNS), []
             )
-        trades = self._trades()
+        book = self._book()
         prices = self.store.get_prices()
-        account = snapshot.account_on(trades, prices, day) if trades else None
+        account = account_value(book, prices, day) if book.holdings or book.cash else None
         notes: list[str] = []
         valued = self.valuation_tickers()
         cells = {}
@@ -590,16 +540,13 @@ class Service:
         return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
 
     def universe(self) -> list[str]:
-        """Every ticker with a stock page: held by weight, valued, watched, then traded but closed."""
+        """Every ticker with a stock page: held (largest first), valued, then watched."""
         held: list[str] = []
         if self.latest_day() is not None:
             h = self.holdings()
             if not h.empty:
                 held = list(h.sort_values("market_value", ascending=False, na_position="last")["ticker"])
-        traded = [t.ticker for t in self._raw_trades() if t.ticker]
-        return [
-            t.upper() for t in dict.fromkeys([*held, *self.valuation_tickers(), *self._watchlist(), *traded])
-        ]
+        return [t.upper() for t in dict.fromkeys([*held, *self.valuation_tickers(), *self._watchlist()])]
 
     def facts(self, ticker: str) -> tuple[pd.DataFrame | None, str | None]:
         """Latest SEC facts in plain words, or why there are none; works without (or with a broken) valuation file."""

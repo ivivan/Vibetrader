@@ -13,9 +13,9 @@ from vibetrader.models import EarningsEvent, Filing
 from vibetrader.services import Service
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-PAGES = ["overview.py", "stock.py", "daily.py", "trades.py", "status.py"]
+PAGES = ["overview.py", "stock.py", "daily.py", "status.py"]
 FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
-HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
+HEADER = "ticker,shares,avg_cost,sector,account,updated,note\n"
 TODAY = date.today()
 
 
@@ -24,8 +24,8 @@ def _bars(base):
     return pd.DataFrame({"date": days, "open": base, "high": base, "low": base, "close": base, "volume": 1.0})
 
 
-def _data_dir(tmp_path, trades, update=True):
-    (tmp_path / "trades.csv").write_text(HEADER + trades, encoding="utf-8")
+def _data_dir(tmp_path, holdings, update=True):
+    (tmp_path / "holdings.csv").write_text(HEADER + holdings, encoding="utf-8")
     (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
     if update:
         bars = {t: _bars(b) for t, b in {"AAPL": 100, "SPY": 400, "QQQ": 300, "AMZN": 50}.items()}
@@ -41,10 +41,7 @@ def _data_dir(tmp_path, trades, update=True):
     return tmp_path
 
 
-GOOD = (
-    f"{TODAY - timedelta(days=30)},DEPOSIT,,,,10000,,,broker-a,\n"
-    f"{TODAY - timedelta(days=30)},BUY,AAPL,10,90,,1,swing,broker-a,\n"
-)
+GOOD = "AAPL,10,90,科技,broker-a,,\nCASH,9000,,现金,broker-a,,\n"
 
 
 @pytest.fixture(autouse=True)
@@ -101,11 +98,10 @@ def test_pages_with_empty_store_show_info(tmp_path, monkeypatch, page):
 
 
 def test_ledger_error_shown(tmp_path, monkeypatch):
-    bad = GOOD + f"{TODAY - timedelta(days=20)},SELL,AAPL,99,90,,,,,\n"
     monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD)))
-    (tmp_path / "trades.csv").write_text(HEADER + bad, encoding="utf-8")
+    (tmp_path / "holdings.csv").write_text(HEADER + "AAPL,abc,90,,,,\n", encoding="utf-8")
     at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
-    assert not at.exception and any("trades.csv 有问题" in e.value for e in at.error)
+    assert not at.exception and any("holdings.csv 有问题" in e.value for e in at.error)
 
 
 def test_service_not_cached_across_reruns(tmp_path, monkeypatch):
@@ -269,9 +265,7 @@ def test_valuation_page_shows_cash_check(populated, tmp_path):
     assert any("只作对照" in c.value for c in at.caption)
 
 
-@pytest.mark.parametrize(
-    "page,title", [("daily.py", "每日复盘"), ("trades.py", "交易记录"), ("status.py", "数据状态")]
-)
+@pytest.mark.parametrize("page,title", [("daily.py", "每日复盘"), ("status.py", "数据状态")])
 def test_pages_have_chinese_titles(populated, page, title):
     at = AppTest.from_file(str(UI / "views" / page)).run(timeout=30)
     assert not at.exception and at.title[0].value == title
@@ -282,3 +276,25 @@ def test_stock_page_switches_every_time(populated):
     for t in ["AMZN", "RKLB", "AAPL", "AMZN"]:
         at.selectbox[0].select(t).run(timeout=30)
         assert at.selectbox[0].value == t and at.query_params["t"] == t
+
+
+def test_overview_allocation_by_sector(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    at.radio[0].set_value("按行业").run(timeout=30)
+    assert not at.exception, at.exception
+
+
+def test_daily_without_history_explains(populated):
+    at = AppTest.from_file(str(UI / "views" / "daily.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert any("攒够两天后显示" in c.value for c in at.caption)  # one update so far → one snapshot
+
+
+def test_stock_summary_shows_sector_not_realized(populated):
+    at = _stock("AAPL")
+    labels = [m.label for m in at.metric]
+    assert "行业" in labels and "已实现盈亏" not in labels
+
+
+def test_no_trades_page():
+    assert not (UI / "views" / "trades.py").exists()

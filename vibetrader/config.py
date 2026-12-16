@@ -22,6 +22,10 @@ class Settings:
         return self.data_dir / "trades.csv"
 
     @property
+    def holdings_path(self) -> Path:
+        return self.data_dir / "holdings.csv"
+
+    @property
     def watchlist_path(self) -> Path:
         return self.data_dir / "watchlist.csv"
 

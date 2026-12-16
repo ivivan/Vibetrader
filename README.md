@@ -15,24 +15,20 @@ python -m venv .venv
 Put your files in `data/` (ignored by git; override with the `VIBETRADER_DATA_DIR` environment variable).
 `examples/` holds a filled-in sample of both files.
 
-`data/trades.csv`, one row per event:
+`data/holdings.csv`, one row per stock you hold now (totals to date, not individual trades), plus a cash row:
 
 | column | notes |
 |---|---|
-| date | YYYY-MM-DD (trade date) |
-| action | BUY, SELL, DEPOSIT, WITHDRAW |
-| ticker | empty for cash rows |
-| shares | positive number; empty for cash rows |
-| price | per share, USD; empty for cash rows |
-| amount | cash rows only, USD |
-| fees | optional, USD |
-| strategy | free text tag, e.g. `swing`, `long-term`, `earnings` |
-| account | optional, broker/account name |
+| ticker | `CASH` for the cash row |
+| shares | number of shares; for `CASH`, the cash amount |
+| avg_cost | average cost per share, fees included, as your broker shows it; empty for `CASH` |
+| sector | industry label for the 按行业 allocation (Claude keeps these) |
+| account | optional, broker/account name; the same stock in two accounts can be two rows |
+| updated | when you last changed the row (YYYY-MM-DD or M/D/YYYY); later stock splits are applied for you |
 | note | optional free text |
 
-Enter opening positions as BUY rows (on the real date, or one start date if history is unknown), and add a
-DEPOSIT so cash and account value make sense. Use the price you actually paid; stock splits are handled
-automatically.
+When you buy or sell, just edit the row (new share count and the broker's new average cost) and the cash row.
+Each price update also saves the day's account value, so the account chart builds up from the first day on.
 
 `data/watchlist.csv`: `ticker,note` for stocks you watch but don't hold. SPY and QQQ are always tracked.
 
@@ -77,8 +73,8 @@ The 检验 tab compares each scenario with them ("base needs revenue to grow 82%
 
 Run from the repo root so `.streamlit/config.toml` applies (app stays on localhost, no usage statistics).
 The app opens on **总览** (every stock: holdings by weight, then watched or valued stocks, with the valuation band
-and weighted value). Click a row for its **个股** page: tabs 概况 (position, chart, trades), 估值, 检验 (reality
+and weighted value). Click a row for its **个股** page: tabs 概况 (position, chart), 估值, 检验 (reality
 and cash-flow checks, inputs vs latest filings) and 消息与财报 (changes since the valuation, earnings, filings, SEC
-facts). Other pages: 每日复盘, 交易记录, 数据状态. Add a stock by putting it in `trades.csv`, `watchlist.csv` or
+facts). Other pages: 每日复盘, 数据状态. Add a stock by putting it in `holdings.csv`, `watchlist.csv` or
 `research/<TICKER>/` and refreshing.
 Try it on the sample data with `VIBETRADER_DATA_DIR=examples`.

@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project
 
 Vibetrader is a personal (single-user) toolkit for the owner's US stock trading. v1 is an end-of-day review:
-daily Yahoo prices + a hand-filled trade log → a local Streamlit app. Scope is expected to grow (strategy review,
+daily Yahoo prices + a hand-kept holdings snapshot (`holdings.csv`) → a local Streamlit app. Scope is expected to grow (strategy review,
 risk view, focus list, broker CSV import, FastAPI UI). Design and plan: `docs/superpowers/specs/`,
 `docs/superpowers/plans/`. Not yet a git repo (owner will init later).
 
@@ -27,22 +27,30 @@ Run Streamlit from the repo root so `.streamlit/config.toml` applies (localhost 
 
 ## Architecture
 
-Data flows: `importers/` (trades.csv → `Trade`) → `ledger/positions.py` (average-cost positions, cash, realized
-P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (pure functions over pandas frames)
-→ `services.py` → `ui/`.
+Data flows: `holdings.csv` → `ledger/holdings.py` (`read_holdings` → `Book`: one merged row per stock + cash;
+`positions_frame`, `account_value`) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (pure
+functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpowers/specs/2026-12-16-holdings-snapshot-design.md`.
+
+- **holdings.csv** (`ticker,shares,avg_cost,sector,account,updated,note`): what is held now, no trade log. avg_cost
+  includes fees (broker's figure). The `CASH` row puts the amount in `shares`. Same ticker in two accounts → merged
+  (weighted cost). Dates `YYYY-MM-DD` or `M/D/YYYY` (Excel). `sector` holds Chinese industry labels kept by Claude
+  (the 按行业 allocation). The old trade ledger (`importers/manual_csv.py`, `ledger/positions.py`, `snapshot`'s
+  trade functions) is kept, with its tests, but the app doesn't use it.
 
 - **Layering rule:** `ui/` imports only `vibetrader.services`, `vibetrader.charts` and `vibetrader.models`;
   nothing in `vibetrader/` imports Streamlit. `services.Service` is the seam for the planned FastAPI move —
   keep logic out of pages. Charts are Plotly figures (`vibetrader/charts.py`) for the same reason.
-- **Split handling:** Yahoo's `close` is split-adjusted (not dividend-adjusted). Trades are stored as entered and
-  put on the same basis by `adjust_for_splits` inside `Service._trades()`; pages showing raw trades use
-  `_raw_trades()`. When `update.py` sees a split not yet in the store, it re-fetches that ticker's full history.
+- **Split handling:** Yahoo's `close` is split-adjusted (not dividend-adjusted). Holdings are stored as the broker
+  shows them on `updated`; `adjust_holdings_for_splits` (inside `Service._book()`) applies splits after that date.
+  When `update.py` sees a split not yet in the store, it re-fetches that ticker's full history.
 - **Missing data is explicit:** a held ticker with no price makes account totals NaN with a `missing` column /
   warning; never substitute 0.
-- **Day change excludes deposits/withdrawals** and is measured from the previous market close
-  (`snapshot.account_on`). Per-position `day_pnl` = value now − value at previous close − net cash put into
-  the ticker since then (`snapshot.day_pnl`), so positions sum to the account change, including same-day
-  trades and positions sold out that day.
+- **Day change** assumes today's holdings were also held at the previous market close: per position
+  `day_pnl = shares × (close − previous close)`, summed for the account. There is no deposit adjustment: deposits are
+  not recorded.
+- **Account history** = `account_snapshots` table: each price update stores the latest market day's total, cash and
+  invested (`update.record_account_snapshot`; that day's row is replaced on re-run; skipped while a held price is
+  missing). 每日复盘's chart shows once there are 2 snapshots.
 - **Update job** (`update._update_one`): first download or a newly seen split → full replace of that ticker's
   prices with splits recorded in the same transaction (`PriceStore.replace_history`); otherwise re-fetch from
   the last stored day (corrects bars saved mid-session) and backfill if an older trade moved the start earlier.
@@ -66,7 +74,7 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
   (`views/overview.py`, default; `Service.overview()`: holdings by weight + watched/valued stocks, band and weighted
   value; a row click opens the stock page), 个股 (`views/stock.py`, ticker in `?t=`; tabs 概况 / 估值 / 检验 /
   消息与财报; `Service.universe()` lists every ticker, `Service.facts()` works without a valuation file), 每日复盘,
-  交易记录, 数据状态. New per-stock features get their own tab, not more sections in 估值. UI text is Chinese
+  数据状态. New per-stock features get their own tab, not more sections in 估值. UI text is Chinese
   (labels via `column_config`; service frames keep English column names); error details may stay English.
 - `ui/` is an installed package (`ui.common`) so pages work both under `st.navigation` and `AppTest`.
   Page scripts live in `ui/views/`, never `ui/pages/`: a `pages/` folder beside the entry script switches Streamlit
@@ -112,5 +120,5 @@ P&L) and `update.py` + `market/` (Yahoo → `store/sqlite.py`) → `analysis/` (
 ## Constraints
 
 - Free, end-of-day data only; no real-time/intraday or paid sources unless the owner asks.
-- Holdings/trades stay local; only ticker symbols go to Yahoo.
+- Holdings stay local; only ticker symbols go to Yahoo.
 - `importers/base.py` `BrokerImporter` is a placeholder for per-broker CSV importers (owner uses several brokers).

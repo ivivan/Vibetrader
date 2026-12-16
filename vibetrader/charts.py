@@ -76,7 +76,9 @@ def allocation_chart(alloc: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def _trade_markers(fig: go.Figure, trades: pd.DataFrame, row: int) -> None:
+def _trade_markers(fig: go.Figure, trades: pd.DataFrame | None, row: int) -> None:
+    if trades is None or trades.empty:  # holdings.csv keeps no trades
+        return
     for action, name, symbol, color in (
         ("BUY", "Buy", "triangle-up", BUY_COLOR),
         ("SELL", "Sell", "triangle-down", SELL_COLOR),
@@ -99,7 +101,7 @@ def _trade_markers(fig: go.Figure, trades: pd.DataFrame, row: int) -> None:
 
 def candlestick_chart(
     bars: pd.DataFrame,
-    trades: pd.DataFrame,
+    trades: pd.DataFrame | None = None,
     *,
     show_ma: bool = True,
     show_bb: bool = False,

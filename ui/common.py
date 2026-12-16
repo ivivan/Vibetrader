@@ -36,11 +36,11 @@ def get_service() -> Service:
 
 
 def guard[T](fn: Callable[[], T]) -> T:
-    """Run a service call; show trades.csv problems as an error instead of a traceback."""
+    """Run a service call; show holdings.csv problems as an error instead of a traceback."""
     try:
         return fn()
     except LedgerError as e:
-        st.error(f"trades.csv 有问题：{e}。改好文件后刷新。")
+        st.error(f"holdings.csv 有问题：{e}。改好文件后刷新。")
         st.stop()
     except FileNotFoundError as e:
         st.error(f"缺少文件：{e.filename}")
@@ -106,17 +106,4 @@ OVERVIEW_LABELS = {
     "next_earnings": st.column_config.DateColumn("下次财报"),
     "earnings_timing": st.column_config.TextColumn("时间"),
     "days_to_earnings": st.column_config.NumberColumn("距今天数", format="%d"),
-}
-
-TRADE_LABELS = {
-    "date": st.column_config.DateColumn("日期"),
-    "action": st.column_config.TextColumn("操作"),
-    "ticker": st.column_config.TextColumn("代码"),
-    "shares": st.column_config.NumberColumn("股数", format="%.2f"),
-    "price": st.column_config.NumberColumn("价格", format="dollar"),
-    "amount": st.column_config.NumberColumn("金额", format="dollar"),
-    "fees": st.column_config.NumberColumn("费用", format="dollar"),
-    "strategy": st.column_config.TextColumn("策略"),
-    "account": st.column_config.TextColumn("账户"),
-    "note": st.column_config.TextColumn("备注"),
 }

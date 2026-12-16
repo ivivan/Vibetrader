@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from vibetrader.analysis.snapshot import market_days
 from vibetrader.config import (
     BENCHMARKS,
     HISTORY_DAYS,
@@ -15,7 +17,8 @@ from vibetrader.config import (
     sec_contact,
     sec_setup_problem,
 )
-from vibetrader.importers.manual_csv import ManualCsvImporter, load_watchlist
+from vibetrader.importers.manual_csv import load_watchlist
+from vibetrader.ledger.holdings import Book, account_value, adjust_holdings_for_splits, read_holdings
 from vibetrader.market.events import (
     EarningsProvider,
     FilingsProvider,
@@ -209,6 +212,24 @@ def run_facts_update(
     return UpdateReport(results)
 
 
+def record_account_snapshot(store: PriceStore, book: Book) -> date | None:
+    """Store the account's value on the latest stored market day; None (nothing written) for an empty book,
+    without prices, or when a held stock has no price (a gap must not become a false history point)."""
+    if (
+        not book.holdings and not book.cash
+    ):  # nothing entered yet (fresh install): a $0 point breaks the chart
+        return None
+    prices = store.get_prices()
+    if prices.empty:
+        return None
+    day, _ = market_days(prices, max(prices["date"]))
+    v = account_value(adjust_holdings_for_splits(book, store.get_splits()), prices, day)
+    if math.isnan(v["total"]):
+        return None
+    store.save_account_snapshot(day, v["total"], v["cash"], v["invested"])
+    return day
+
+
 def event_tickers(trades: list[Trade], watchlist: list[str]) -> list[str]:
     """Companies to fetch events for: everything traded or watched, minus the benchmark funds."""
     out: list[str] = []
@@ -231,20 +252,25 @@ def main() -> None:
     from vibetrader.market.yahoo import YahooProvider
 
     settings = Settings.from_env()
-    trades = ManualCsvImporter().read(settings.trades_path) if settings.trades_path.exists() else []
+    book = read_holdings(settings.holdings_path) if settings.holdings_path.exists() else Book([], 0.0)
     today = date.today()
     watchlist = list(
-        dict.fromkeys([*load_watchlist(settings.watchlist_path), *list_tickers(settings.research_dir)])
+        dict.fromkeys(
+            [
+                *(h.ticker for h in book.holdings),
+                *load_watchlist(settings.watchlist_path),
+                *list_tickers(settings.research_dir),
+            ]
+        )
     )
-    starts = tickers_to_update(trades, watchlist, today)
+    starts = tickers_to_update([], watchlist, today)
     store = PriceStore(settings.db_path)
     report = run_update(YahooProvider(), store, starts, today, datetime.now())
     earnings, filings = default_event_providers(settings)
-    events = run_events_update(
-        earnings, filings, store, event_tickers(trades, watchlist), today, datetime.now()
-    )
+    events = run_events_update(earnings, filings, store, event_tickers([], watchlist), today, datetime.now())
     facts = run_facts_update(filings, store, list_tickers(settings.research_dir), datetime.now())
     report = UpdateReport(report.results + events.results + facts.results)
+    record_account_snapshot(store, book)
     for r in report.results:
         print(f"{'OK  ' if r.ok else 'FAIL'} {r.ticker:<8} {r.message}")
     sys.exit(1 if report.failed else 0)

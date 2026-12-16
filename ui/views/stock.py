@@ -5,7 +5,6 @@ import streamlit as st
 from ui.common import (
     EARNINGS_CONFIG,
     FILING_CONFIG,
-    TRADE_LABELS,
     fmt,
     get_service,
     guard,
@@ -24,7 +23,7 @@ require_data(svc)
 
 universe = guard(svc.universe)
 if not universe:
-    st.info("还没有股票：在 trades.csv 或 watchlist.csv 里添加，或建立估值文件。")
+    st.info("还没有股票：在 holdings.csv 或 watchlist.csv 里添加，或建立估值文件。")
     st.stop()
 
 asked = (st.query_params.get("t") or "").upper()
@@ -77,14 +76,14 @@ def summary_tab(t: str) -> None:
         m[2].metric("市值", money(p["market_value"]))
         m[3].metric("仓位", fmt(p["weight"], "{:.1%}"))
         m[4].metric("浮动盈亏", money(p["unrealized_pnl"]), pct(p["unrealized_pct"]))
-        m[5].metric("已实现盈亏", money(p["realized_pnl"]))
+        m[5].metric("行业", p["sector"] or "未分类")
 
     c = st.columns([3, 1, 1])
     span = c[0].radio("区间", ["3个月", "6个月", "1年", "全部"], index=2, horizontal=True)
     show_ma = c[1].toggle("50/200 日均线", value=True)
     show_bb = c[2].toggle("布林带", value=False)
 
-    bars, trades = guard(lambda: svc.position_detail(t))
+    bars = guard(lambda: svc.position_detail(t))
     if bars.empty:
         st.info(f"还没有 {t} 的价格数据：在「数据状态」页点击「更新价格」。")
         return
@@ -93,7 +92,6 @@ def summary_tab(t: str) -> None:
     if days:
         start = bars["date"].iloc[-1] - timedelta(days=days)
         bars = bars[bars["date"] >= start]
-        trades = trades[trades["date"] >= start]
 
     last = bars.iloc[-1]
     vol_ratio = last["volume"] / last["vol_avg20"] if last["vol_avg20"] else float("nan")
@@ -107,15 +105,10 @@ def summary_tab(t: str) -> None:
     earnings = svc.earnings_history(t)
     st.plotly_chart(
         charts.candlestick_chart(
-            bars, trades, show_ma=show_ma, show_bb=show_bb, earnings_dates=list(earnings["date"])
+            bars, show_ma=show_ma, show_bb=show_bb, earnings_dates=list(earnings["date"])
         ),
         width="stretch",
     )
-    st.subheader("交易记录")
-    if trades.empty:
-        st.caption("这个区间内没有交易。")
-    else:
-        st.dataframe(trades, hide_index=True, column_config=TRADE_LABELS)
 
 
 def valuation_tab(t: str) -> None:

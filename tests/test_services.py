@@ -13,11 +13,11 @@ from vibetrader.models import EarningsEvent, Filing, LedgerError, Split
 from vibetrader.services import BAD_FILE, NO_VALUATION_FACTS, OVERVIEW_COLUMNS, WATCH_COLUMNS, Service
 
 TODAY = date(2026, 1, 9)
-HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
-TRADES = [
-    "2026-01-02,DEPOSIT,,,,10000,,,broker-a,",
-    "2026-01-02,BUY,AAPL,10,100,,,swing,broker-a,",
-    "2026-01-05,BUY,MSFT,5,200,,,long-term,broker-b,breakout",
+HEADER = "ticker,shares,avg_cost,sector,account,updated,note\n"
+HOLDINGS = [
+    "AAPL,10,100,科技,broker-a,2026-01-02,",
+    "MSFT,5,200,软件,broker-b,2026-01-05,breakout",
+    "CASH,8000,,现金,broker-a,,",
 ]
 
 
@@ -73,8 +73,8 @@ EVENTS = FakeEvents(
 )
 
 
-def make(tmp_path, trades=TRADES, provider=None, events=(EVENTS, EVENTS)):
-    (tmp_path / "trades.csv").write_text(HEADER + "\n".join(trades) + "\n", encoding="utf-8")
+def make(tmp_path, holdings=HOLDINGS, provider=None, events=(EVENTS, EVENTS)):
+    (tmp_path / "holdings.csv").write_text(HEADER + "\n".join(holdings) + "\n", encoding="utf-8")
     (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
     svc = Service(
         Settings(tmp_path), provider=provider or FakeProvider(BARS), today=lambda: TODAY, events=events
@@ -89,18 +89,9 @@ def test_daily_review_end_to_end(tmp_path):
     r = svc.daily_review(date(2026, 1, 5))
     assert r.account["total"] == pytest.approx(10010)
     assert r.account["day_change"] == pytest.approx(10)
-    assert r.trades["ticker"].tolist() == ["MSFT"] and r.trades["note"].tolist() == ["breakout"]
     assert r.positions["ticker"].tolist() == ["AAPL", "MSFT"]
     assert r.benchmarks["SPY"] == pytest.approx(0.01) and r.benchmarks["QQQ"] == 0
     assert r.warnings == []
-
-
-def test_daily_review_lists_position_sold_out_that_day(tmp_path):
-    svc = make(tmp_path, trades=[*TRADES, "2026-01-07,SELL,AAPL,10,110,,,swing,broker-a,"])
-    r = svc.daily_review(date(2026, 1, 7))
-    row = r.positions.set_index("ticker").loc["AAPL"]
-    assert row["shares"] == 0 and row["day_pnl"] == pytest.approx(10 * (110 - 102))  # prev close 01-06 is 102
-    assert r.positions["day_pnl"].sum() == pytest.approx(r.account["day_change"])
 
 
 def test_daily_review_warns_on_missing_price(tmp_path):
@@ -116,25 +107,21 @@ def test_split_applied_through_service(tmp_path):
     h = svc.holdings().set_index("ticker")
     assert h.loc["AAPL", "shares"] == 20 and h.loc["AAPL", "avg_cost"] == pytest.approx(50)
     assert "sma50" in h.columns
-    prices, trades = svc.position_detail("AAPL")
-    assert trades["shares"].tolist() == [10]
+    prices = svc.position_detail("AAPL")
     assert {"date", "close", "sma50", "sma200"} <= set(prices.columns)
 
 
 def test_allocation_includes_cash_and_sums_to_one(tmp_path):
     svc = make(tmp_path)
     by_ticker = svc.allocation("ticker")
-    assert "Cash" in by_ticker["label"].tolist()
+    assert "现金" in by_ticker["label"].tolist()
     assert by_ticker["weight"].sum() == pytest.approx(1)
-    by_strategy = svc.allocation("strategy").set_index("label")
-    assert set(by_strategy.index) == {"swing", "long-term", "Cash"}
 
 
-def test_trades_filters(tmp_path):
-    svc = make(tmp_path)
-    assert svc.trades(strategy="swing")["ticker"].tolist() == ["AAPL"]
-    assert svc.trades(account="broker-b")["ticker"].tolist() == ["MSFT"]
-    assert len(svc.trades(start=date(2026, 1, 3))) == 1
+def test_allocation_by_sector(tmp_path):
+    by_sector = make(tmp_path, holdings=[*HOLDINGS[:2], "AMZN,1,50,,broker-a,,"]).allocation("sector")
+    assert set(by_sector["label"]) == {"科技", "软件", "未分类"}  # no CASH row here: no cash slice
+    assert by_sector["weight"].sum() == pytest.approx(1)
 
 
 def test_watchlist_and_status(tmp_path):
@@ -154,9 +141,17 @@ def test_market_series_get_prices_but_no_events(tmp_path):
     assert "^TNX" not in set(svc.watchlist_table()["ticker"])
 
 
-def test_account_history_defaults(tmp_path):
-    h = make(tmp_path).account_history()
-    assert h["date"].iloc[0] == date(2026, 1, 2) and h["date"].iloc[-1] == TODAY
+def test_account_history_is_the_daily_snapshots(tmp_path):
+    h = make(tmp_path).account_history()  # make() ran one update → one snapshot for the latest day
+    assert h["date"].tolist() == [TODAY]
+    assert h["total"].tolist() == [pytest.approx(10 * 105 + 5 * 200 + 8000)]
+
+
+def test_missing_holdings_file_is_empty(tmp_path):
+    svc = make(tmp_path)
+    (tmp_path / "holdings.csv").unlink()
+    assert svc.holdings().empty and svc.overview().account is None
+    assert svc.universe() == ["AMZN"]
 
 
 SIGNALS = ["rsi14", "above_sma50", "above_sma200", "macd_above_signal", "atr_pct", "volume_ratio"]
@@ -175,7 +170,7 @@ def test_holdings_and_watchlist_have_signal_columns(tmp_path):
 
 
 def test_position_detail_has_technicals(tmp_path):
-    prices, _ = make(tmp_path).position_detail("AAPL")
+    prices = make(tmp_path).position_detail("AAPL")
     assert {"open", "high", "low", "close", "volume", "rsi14", "macd", "bb_upper", "atr14"} <= set(
         prices.columns
     )
@@ -188,7 +183,7 @@ def test_benchmark_prices(tmp_path):
 
 def test_ledger_error_propagates(tmp_path):
     svc = make(tmp_path)
-    (tmp_path / "trades.csv").write_text(HEADER + "2026-01-02,SELL,AAPL,1,1,,,,,\n", encoding="utf-8")
+    (tmp_path / "holdings.csv").write_text(HEADER + "AAPL,abc,1,,,,\n", encoding="utf-8")
     with pytest.raises(LedgerError):
         svc.holdings()
 
@@ -271,7 +266,7 @@ def make_research(tmp_path, provider=None, events=(EVENTS, EVENTS)):
     (research / "NVDA" / "valuation.yaml").write_text(VALUATION, encoding="utf-8")
     (research / "NVDA" / "changelog.md").write_text("| 日期 |\n", encoding="utf-8")
     (research / "notes").mkdir()  # a folder without valuation.yaml is ignored
-    (tmp_path / "trades.csv").write_text(HEADER + "\n".join(TRADES) + "\n", encoding="utf-8")
+    (tmp_path / "holdings.csv").write_text(HEADER + "\n".join(HOLDINGS) + "\n", encoding="utf-8")
     (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
     bars = {**BARS, "NVDA": daily(62)}
     svc = Service(
@@ -579,11 +574,6 @@ def test_universe_order_and_dedup(tmp_path):
     assert u == ["AAPL", "MSFT", "NVDA", "AMZN"]
 
 
-def test_universe_includes_closed_positions(tmp_path):
-    svc = make(tmp_path, trades=[*TRADES, "2026-01-07,SELL,AAPL,10,110,,,swing,broker-a,"])
-    assert svc.universe() == ["MSFT", "AMZN", "AAPL"]
-
-
 def test_facts_without_valuation_file_explains(tmp_path):
     table, note = make_research(tmp_path).facts("AAPL")
     assert table is None and note == NO_VALUATION_FACTS
@@ -606,7 +596,7 @@ def test_overview_gap_is_nan_when_only_the_file_price_exists(tmp_path):
 
 
 def test_overview_order_by_value_survives_a_missing_price(tmp_path):
-    trades = [*TRADES, "2026-01-05,BUY,AMZN,100,50,,,,broker-a,"]
-    svc = make(tmp_path, trades=trades, provider=FakeProvider(BARS, fail={"MSFT"}))
+    holdings = [*HOLDINGS, "AMZN,100,50,,broker-a,,"]
+    svc = make(tmp_path, holdings=holdings, provider=FakeProvider(BARS, fail={"MSFT"}))
     assert list(svc.overview().holdings["ticker"]) == ["AMZN", "AAPL", "MSFT"]  # weights are all NaN here
     assert svc.universe()[:3] == ["AMZN", "AAPL", "MSFT"]

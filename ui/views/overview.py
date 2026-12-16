@@ -48,6 +48,6 @@ else:
     stock_table(ov.watch, "watch")
 
 st.subheader("资产分布")
-by = st.radio("分组", ["按股票", "按策略"], horizontal=True, label_visibility="collapsed")
-alloc = guard(lambda: svc.allocation("ticker" if by == "按股票" else "strategy"))
+by = st.radio("分组", ["按股票", "按行业"], horizontal=True, label_visibility="collapsed")
+alloc = guard(lambda: svc.allocation("ticker" if by == "按股票" else "sector"))
 st.plotly_chart(charts.allocation_chart(alloc), width="stretch")

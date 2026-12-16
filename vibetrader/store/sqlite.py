@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS filings(ticker TEXT, cik INTEGER, accession TEXT, for
 CREATE TABLE IF NOT EXISTS fetch_log(id INTEGER PRIMARY KEY, ticker TEXT, at TEXT, ok INTEGER, message TEXT);
 CREATE TABLE IF NOT EXISTS facts(ticker TEXT, cik INTEGER, item TEXT, value REAL, period_end TEXT, form TEXT,
     accession TEXT, filed TEXT, tag TEXT, period_start TEXT, PRIMARY KEY(ticker, item));
+CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
 
 
@@ -109,6 +110,23 @@ class PriceStore:
         with self._conn() as c:
             (d,) = c.execute("SELECT MAX(date) FROM prices WHERE ticker = ?", (ticker,)).fetchone()
         return date.fromisoformat(d) if d else None
+
+    def save_account_snapshot(self, day: date, total: float, cash: float, invested: float) -> None:
+        """The account's value on a market day (one row per day; a later save that day replaces it)."""
+        with self._conn() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO account_snapshots VALUES (?,?,?,?)",
+                (day.isoformat(), total, cash, invested),
+            )
+
+    def account_snapshots(self) -> pd.DataFrame:
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT date, total, cash, invested FROM account_snapshots ORDER BY date"
+            ).fetchall()
+        df = pd.DataFrame(rows, columns=["date", "total", "cash", "invested"])
+        df["date"] = [date.fromisoformat(d) for d in df["date"]]
+        return df
 
     def upsert_splits(self, splits: list[Split]) -> None:
         with self._conn() as c:

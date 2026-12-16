@@ -3,7 +3,6 @@ import streamlit as st
 from ui.common import (
     EARNINGS_CONFIG,
     FILING_CONFIG,
-    TRADE_LABELS,
     get_service,
     guard,
     money,
@@ -29,8 +28,7 @@ c[0].metric("账户总值", money(acct.get("total")))
 c[1].metric("今日变化", money(acct.get("day_change")), pct(acct.get("day_change_pct")))
 for col, (tk, ch) in zip(c[2:], r.benchmarks.items(), strict=False):
     col.metric(f"{tk} 今日", pct(ch))
-if acct.get("net_cash_flow"):
-    st.caption(f"今日净存取款：{money(acct['net_cash_flow'])}（不计入今日变化）。")
+
 
 left, right = st.columns(2)
 with left:
@@ -46,16 +44,6 @@ with right:
     else:
         st.dataframe(r.new_filings, hide_index=True, column_config=FILING_CONFIG)
 
-st.subheader("上个收盘以来的交易")
-if r.trades.empty:
-    st.caption("上个收盘以来没有交易。")
-else:
-    st.dataframe(
-        r.trades.drop(columns=["date"]),
-        hide_index=True,
-        column_config=TRADE_LABELS,
-    )
-
 st.subheader("持仓今日盈亏")
 if r.positions.empty:
     st.caption("这一天没有持仓。")
@@ -70,7 +58,7 @@ else:
         "weight",
         "unrealized_pnl",
         "unrealized_pct",
-        "strategies",
+        "sector",
     ]
     st.dataframe(
         r.positions[cols],
@@ -85,10 +73,13 @@ else:
             "weight": st.column_config.NumberColumn("仓位", format="percent"),
             "unrealized_pnl": st.column_config.NumberColumn("浮动盈亏", format="dollar"),
             "unrealized_pct": st.column_config.NumberColumn("浮动盈亏 %", format="percent"),
-            "strategies": st.column_config.TextColumn("策略"),
+            "sector": st.column_config.TextColumn("行业"),
         },
     )
 
 st.subheader("账户与基准指数（起点 = 100）")
-hist = guard(lambda: svc.account_history(end=day))
-st.plotly_chart(charts.account_chart(hist, svc.benchmark_prices(end=day)), width="stretch")
+hist = svc.account_history(end=day)
+if len(hist) < 2:
+    st.caption("账户走势从开始使用持仓快照的那天起每天记录一次，攒够两天后显示。")
+else:
+    st.plotly_chart(charts.account_chart(hist, svc.benchmark_prices(end=day)), width="stretch")
