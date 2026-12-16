@@ -36,6 +36,19 @@ class Split:
     ratio: float  # 4.0 means 1 share becomes 4
 
 
+@dataclass(frozen=True)
+class Holding:
+    """One stock in holdings.csv (rows for the same ticker in several accounts merged)."""
+
+    ticker: str
+    shares: float
+    avg_cost: float  # per share, fees included (as the broker shows it)
+    sector: str
+    accounts: tuple[str, ...]
+    updated: datetime.date | None  # when the owner last changed the row: later splits are applied
+    note: str = ""
+
+
 @dataclass
 class Position:
     ticker: str
