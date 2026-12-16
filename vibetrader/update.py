@@ -26,6 +26,7 @@ from vibetrader.market.events import (
     SecFilings,
     YahooEarnings,
 )
+from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
 from vibetrader.models import Trade
 from vibetrader.store.sqlite import PriceStore
@@ -209,6 +210,41 @@ def run_facts_update(
         except Exception as e:  # noqa: BLE001 - one bad ticker must not stop the rest
             res = UpdateResult(name, False, 0, f"{type(e).__name__}: {e}")
         _record(store, results, res, now)
+    return UpdateReport(results)
+
+
+INSIDER_LOOKBACK_DAYS = 90
+INSIDER_FORMS = ("4", "4/A")
+
+
+def run_insider_update(
+    filings: FilingsProvider | None, store: PriceStore, tickers: list[str], today: date, now: datetime
+) -> UpdateReport:
+    """Form 4 filings from the last 90 days not parsed yet: downloaded once, parsed, stored. Runs after filings.
+
+    One bad filing is reported in the ticker's row; it stays unparsed, so the next run tries it again.
+    """
+    results: list[UpdateResult] = []
+    if filings is None:
+        return UpdateReport(results)
+    since = today - timedelta(days=INSIDER_LOOKBACK_DAYS)
+    for t in tickers:
+        known = store.parsed_insider(t)
+        rows = store.get_filings([t], since=since)
+        todo = rows[rows["form"].isin(INSIDER_FORMS) & ~rows["accession"].isin(known)]
+        done, trades, errors = 0, 0, []
+        for f in todo.itertuples():
+            try:
+                found = parse_form4(t, f.accession, f.filed, filings.insider_xml(raw_form4_url(f.url)))
+            except Exception as e:  # noqa: BLE001 - one bad filing must not stop the rest
+                errors.append(f"{f.accession}: {type(e).__name__}: {e}")
+                continue
+            store.save_insider(f.accession, t, found, now)
+            done, trades = done + 1, trades + len(found)
+        message = f"{done} new filings, {trades} trades"
+        if errors:
+            message += f"; {len(errors)} failed ({errors[0]})"
+        _record(store, results, UpdateResult(f"{t} insider", not errors, trades, message), now)
     return UpdateReport(results)
 
 

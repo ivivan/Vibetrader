@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from vibetrader.models import EarningsEvent, Fact, Filing, Split
+from vibetrader.models import EarningsEvent, Fact, Filing, InsiderTrade, Split
 
 EARNINGS_COLUMNS = ["ticker", "when", "eps_estimate", "eps_reported", "surprise_pct"]
+INSIDER_COLUMNS = [f for f in InsiderTrade.__dataclass_fields__]
 FILING_COLUMNS = ["ticker", "cik", "accession", "form", "filed", "report_date", "items", "description", "url"]
 PRICE_COLUMNS = ["ticker", "date", "open", "high", "low", "close", "volume"]
 
@@ -26,6 +27,9 @@ CREATE TABLE IF NOT EXISTS filings(ticker TEXT, cik INTEGER, accession TEXT, for
 CREATE TABLE IF NOT EXISTS fetch_log(id INTEGER PRIMARY KEY, ticker TEXT, at TEXT, ok INTEGER, message TEXT);
 CREATE TABLE IF NOT EXISTS facts(ticker TEXT, cik INTEGER, item TEXT, value REAL, period_end TEXT, form TEXT,
     accession TEXT, filed TEXT, tag TEXT, period_start TEXT, PRIMARY KEY(ticker, item));
+CREATE TABLE IF NOT EXISTS insider_trades(ticker TEXT, accession TEXT, line INTEGER, filed TEXT, trade_date TEXT,
+    owner TEXT, role TEXT, code TEXT, shares REAL, price REAL, planned INTEGER, PRIMARY KEY(accession, line));
+CREATE TABLE IF NOT EXISTS insider_parsed(accession TEXT PRIMARY KEY, ticker TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
 
@@ -254,6 +258,71 @@ class PriceStore:
             Fact(t, cik, i, v, day(pe), fm, a, day(fd), tg, day(ps))
             for t, cik, i, v, pe, fm, a, fd, tg, ps in rows
         ]
+
+    def save_insider(self, accession: str, ticker: str, trades: list[InsiderTrade], at: datetime) -> None:
+        """Store a parsed Form 4 and mark it parsed (also when it had no trades), so it is downloaded once."""
+        with self._conn() as c:
+            c.executemany(
+                "INSERT OR REPLACE INTO insider_trades VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        t.ticker,
+                        t.accession,
+                        t.line,
+                        t.filed.isoformat(),
+                        t.trade_date.isoformat(),
+                        t.owner,
+                        t.role,
+                        t.code,
+                        t.shares,
+                        t.price,
+                        None if t.planned is None else int(t.planned),
+                    )
+                    for t in trades
+                ],
+            )
+            c.execute(
+                "INSERT OR REPLACE INTO insider_parsed VALUES (?,?,?)",
+                (accession, ticker, at.isoformat(timespec="seconds")),
+            )
+
+    def parsed_insider(self, ticker: str) -> set[str]:
+        with self._conn() as c:
+            return {
+                a for (a,) in c.execute("SELECT accession FROM insider_parsed WHERE ticker = ?", (ticker,))
+            }
+
+    def get_insider(self, ticker: str, since: date) -> pd.DataFrame:
+        """Trades on or after `since`, oldest first. An amendment (4/A) repeats the original's rows: rows with the
+        same owner, date, code, shares and price are kept once, from the newest filing."""
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT * FROM insider_trades WHERE ticker = ? AND trade_date >= ?"
+                " ORDER BY filed DESC, accession DESC, line",
+                (ticker, since.isoformat()),
+            ).fetchall()
+        seen, out = set(), []
+        for r in rows:
+            t = InsiderTrade(
+                r[0],
+                r[1],
+                r[2],
+                date.fromisoformat(r[3]),
+                date.fromisoformat(r[4]),
+                r[5],
+                r[6],
+                r[7],
+                r[8],
+                r[9],
+                None if r[10] is None else bool(r[10]),
+            )
+            key = (t.owner, t.trade_date, t.code, t.shares, t.price)
+            if key not in seen:
+                seen.add(key)
+                out.append(t)
+        df = pd.DataFrame([vars(t) for t in out], columns=INSIDER_COLUMNS)
+        df["planned"] = df["planned"].astype(object)
+        return df.sort_values(["trade_date", "accession", "line"]).reset_index(drop=True)
 
     def last_ok_fetch(self, name: str) -> datetime | None:
         """When the fetch-log entry `name` (e.g. "RKLB facts") last succeeded."""

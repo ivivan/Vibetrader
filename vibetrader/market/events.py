@@ -145,6 +145,8 @@ class FilingsProvider(Protocol):
 
     def submission_text(self, cik: int, accession: str) -> str: ...
 
+    def insider_xml(self, url: str) -> str: ...
+
 
 class NotAFiler(LookupError):
     """Ticker has no SEC filings of its own (fund, foreign issuer, typo)."""
@@ -216,6 +218,10 @@ class SecFilings:
         url = self.ARCHIVE_URL.format(cik=cik, folder=accession.replace("-", ""), accession=accession)
         return self._fetch(url).decode("utf-8", errors="replace")
 
+    def insider_xml(self, url: str) -> str:
+        """A Form 4's raw XML (`url` already without the stylesheet folder)."""
+        return self._fetch(url).decode("utf-8", errors="replace")
+
 
 class FakeEvents:
     """In-memory earnings + filings provider for tests."""
@@ -227,7 +233,10 @@ class FakeEvents:
         fail: set[str] = frozenset(),
         facts: dict[str, list[Fact]] | None = None,
         documents: dict[str, str] | None = None,
+        insider: dict[str, str] | None = None,
     ):
+        self._insider = insider or {}
+        self.insider_calls = 0
         self._documents = documents or {}
         self.documents_calls = 0
         self._earnings = earnings or {}
@@ -259,3 +268,9 @@ class FakeEvents:
     def submission_text(self, cik: int, accession: str) -> str:
         self.documents_calls += 1
         return self._documents[accession]
+
+    def insider_xml(self, url: str) -> str:
+        self.insider_calls += 1
+        if url not in self._insider:
+            raise RuntimeError(f"no Form 4 at {url}")
+        return self._insider[url]

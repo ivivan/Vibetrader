@@ -81,6 +81,23 @@ class Filing:
 
 
 @dataclass(frozen=True)
+class InsiderTrade:
+    """One non-derivative transaction from an SEC Form 4."""
+
+    ticker: str
+    accession: str
+    line: int  # order inside the filing
+    filed: datetime.date
+    trade_date: datetime.date
+    owner: str
+    role: str  # the filing's own words, e.g. "CEO", "Director"
+    code: str  # transaction code: S open-market sale, P purchase, M option exercise, F tax withholding, G gift …
+    shares: float
+    price: float | None
+    planned: bool | None  # the 10b5-1 box (aff10b5One); None when the filing does not have it
+
+
+@dataclass(frozen=True)
 class Fact:
     """One reported number from SEC XBRL company facts (latest value of an item)."""
 
