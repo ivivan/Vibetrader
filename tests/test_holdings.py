@@ -154,3 +154,9 @@ def test_zero_share_row_is_skipped(tmp_path):
     # sold out: the owner types 0 instead of deleting the row
     book = read_holdings(write(tmp_path, "AAPL,0,,科技,a,2026-01-05,\nMSFT,5,200,,a,,\n"))
     assert [h.ticker for h in book.holdings] == ["MSFT"]
+
+
+def test_book_date_is_the_newest_row_date_including_cash(tmp_path):
+    book = read_holdings(write(tmp_path, "A,1,1,,a,2026-01-02,\nB,1,1,,a,,\nCASH,5,,,a,1/8/2026,\n"))
+    assert book.updated == D("2026-01-08")
+    assert read_holdings(write(tmp_path, "A,1,1,,a,,\n")).updated is None

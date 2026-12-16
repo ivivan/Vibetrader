@@ -15,8 +15,10 @@ svc = get_service()
 st.title("每日复盘")
 require_data(svc)
 
-days = svc.trading_days()
-day = st.selectbox("交易日", options=days[::-1], index=0)
+days = guard(svc.review_days)
+day = st.selectbox(
+    "交易日", options=days[::-1], index=0, help="从持仓文件里最新的日期开始；更早的日子没有当时的持仓。"
+)
 r = guard(lambda: svc.daily_review(day))
 
 for w in r.warnings:
@@ -28,7 +30,6 @@ c[0].metric("账户总值", money(acct.get("total")))
 c[1].metric("今日变化", money(acct.get("day_change")), pct(acct.get("day_change_pct")))
 for col, (tk, ch) in zip(c[2:], r.benchmarks.items(), strict=False):
     col.metric(f"{tk} 今日", pct(ch))
-
 
 left, right = st.columns(2)
 with left:

@@ -42,9 +42,10 @@ _NAN = float("nan")
 class Book:
     holdings: list[Holding]  # merged by ticker, in file order of first appearance
     cash: float
-    rows: list[Holding] = field(
-        default_factory=list
-    )  # one per file row, before merging (splits apply per row)
+    # one per file row, before merging (splits apply per row)
+    rows: list[Holding] = field(default_factory=list)
+    # newest `updated` in the file, cash row included: when it was last brought up to date
+    updated: date | None = None
 
 
 def _merge(rows: list[Holding]) -> list[Holding]:
@@ -83,11 +84,15 @@ def read_holdings(path: Path) -> Book:
     (sold out) is skipped."""
     rows: list[Holding] = []
     cash = 0.0
+    newest: date | None = None
     for row, rec in _records(path, REQUIRED):
         ticker = _cell(rec, "ticker").upper()
         if not ticker:
             raise LedgerError(row, "ticker is required")
         account = _cell(rec, "account")
+        updated = _date(_cell(rec, "updated"), row)
+        if updated and (newest is None or updated > newest):
+            newest = updated
         if ticker == CASH:
             cash += _number(rec, "shares", row, required=True, positive=False)
             continue
@@ -102,11 +107,11 @@ def read_holdings(path: Path) -> Book:
                 cost,
                 _cell(rec, "sector"),
                 (account,),
-                _date(_cell(rec, "updated"), row),
+                updated,
                 _cell(rec, "note"),
             )
         )
-    return Book(_merge(rows), cash, rows)
+    return Book(_merge(rows), cash, rows, newest)
 
 
 def adjust_holdings_for_splits(book: Book, splits: list[Split]) -> Book:
@@ -120,7 +125,7 @@ def adjust_holdings_for_splits(book: Book, splits: list[Split]) -> Book:
                 if s.ticker == h.ticker and s.date > h.updated:
                     ratio *= s.ratio
         out.append(h if ratio == 1.0 else replace(h, shares=h.shares * ratio, avg_cost=h.avg_cost / ratio))
-    return Book(_merge(out), book.cash, out)
+    return Book(_merge(out), book.cash, out, book.updated)
 
 
 def positions_frame(book: Book, prices: pd.DataFrame, day: date) -> pd.DataFrame:

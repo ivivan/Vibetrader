@@ -50,7 +50,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   not recorded.
 - **Account history** = `account_snapshots` table: each price update stores the latest market day's total, cash and
   invested (`update.record_account_snapshot`; that day's row is replaced on re-run; skipped while a held price is
-  missing). 每日复盘's chart shows once there are 2 snapshots.
+  missing). 每日复盘's chart shows once there are 2 snapshots. Its day picker (`Service.review_days`) starts at the
+  file's newest `updated` date (cash row included): earlier days would value today's holdings at old prices.
 - **Update job** (`update._update_one`): first download or a newly seen split → full replace of that ticker's
   prices with splits recorded in the same transaction (`PriceStore.replace_history`); otherwise re-fetch from
   the last stored day (corrects bars saved mid-session) and backfill if an older trade moved the start earlier.
