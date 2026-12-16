@@ -511,9 +511,7 @@ def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, F
             out.append("在其他基准参数不变时，现价要求：" + "；或 ".join(needs) + "。")
 
     out += ["", "## 7. 后续观察清单与失效条件", ""]
-    out += [f"{i}. {w}" for i, w in enumerate(vf.watch, 1)] or ["（未填写 watch）"]
-    if vf.invalidation:
-        out += ["", "失效条件："] + [f"- {w}" for w in vf.invalidation]
+    out.append("观察项与证伪条件见 `redlines.yaml`（论文与红线）。")
 
     if result.checks:
         out += ["", "## 质量检查", ""]

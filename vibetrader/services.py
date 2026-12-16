@@ -35,7 +35,13 @@ from vibetrader.market.facts import facts_by_item
 from vibetrader.market.provider import PriceProvider
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
-from vibetrader.redlines.params import RedLinesError, list_redline_tickers, load_redlines, redlines_path
+from vibetrader.redlines.params import (
+    RedLinesError,
+    RedLinesFile,
+    list_redline_tickers,
+    load_redlines,
+    redlines_path,
+)
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.update import (
     SEC_SETUP_MESSAGE,
@@ -636,6 +642,15 @@ class Service:
             rf.watch,
         )
 
+    def _redlines_file(self, tk: str) -> RedLinesFile | None:
+        """The red-lines file for the briefing; None when absent or unusable (the tab shows the error)."""
+        if self.settings.research_dir is None:
+            return None
+        try:
+            return load_redlines(redlines_path(Path(self.settings.research_dir), tk))
+        except RedLinesError:
+            return None
+
     def _redline_cells(self, tk: str) -> tuple[dict, str | None]:
         """The two overview cells (过热, 论文), or 文件有误 and a note."""
         v = self.redlines(tk)
@@ -703,6 +718,7 @@ class Service:
             comparison=briefing.inputs_vs_facts(vf, view.raw_facts),
             reality=view.reality,
             facts_note=view.facts_note,
+            redlines=self._redlines_file(tk),
         )
 
     def filing_text(self, ticker: str, accession: str) -> tuple[Path, list[tuple[str, int]]]:

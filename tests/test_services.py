@@ -704,3 +704,24 @@ def test_update_fetches_facts_and_insider_for_redline_tickers(tmp_path):
     assert svc.store.last_ok_fetch("MSFT insider") is not None
     assert svc.facts("AAPL")[1] == NO_VALUATION_FACTS
     assert "红线文件" in NO_VALUATION_FACTS
+
+
+def test_briefing_lists_written_red_lines(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    svc = make_research(tmp_path)
+    redlines(
+        svc,
+        "NVDA",
+        REDLINES + "  - text: 另一件事\n    status: {state: near, checked: 2026-12-16, note: 有迹象}\n",
+    )
+    text = render_briefing(svc.changes("NVDA"))
+    assert "- [ ] 某事发生（尚未核查）" in text
+    assert "- [ ] 另一件事（上次核查：2026-12-16，有迹象）" in text
+    assert "股价高于熊市情景价值" not in text.split("## 6.")[1]  # automatic lines are checked by the app
+
+
+def test_briefing_without_redlines_file(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    assert "还没有红线文件。" in render_briefing(make_research(tmp_path).changes("NVDA"))

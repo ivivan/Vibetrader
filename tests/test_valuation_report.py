@@ -64,7 +64,7 @@ def test_report_numbers_and_frontmatter(vf):
     assert "| 基准 | $3.40B | 10.0× | $2.00B | 700M | $45.71 | -36.5% |" in md
     assert "需验证区间" in md
     assert "$5.24B" in md and "15.4×" in md
-    assert "1. Neutron" in md
+    assert "观察项与证伪条件见 `redlines.yaml`" in md  # watch lists moved to redlines.yaml
     assert vf.narratives["base"] in md
     assert vf.notes["conclusion"] in md
     assert "不构成投资建议" in md
@@ -317,3 +317,10 @@ def test_cash_lines_explain_missing_today_margin(vf):
     facts = {k: v for k, v in _sample_facts().items() if k != "capex_ttm"}
     lines = cash_lines(vf, evaluate(vf, 72.0, date(2026, 9, 22), date(2026, 9, 23), facts=facts, tnx=4.93))
     assert lines[-1] == "目前：还没有现金流数据（运行 python -m vibetrader.update）。"
+
+
+def test_report_points_to_redlines(vf):
+    assert vf.watch  # the fixture still has the old lists; the report no longer shows them
+    md = render_report(vf, evaluate(vf, 72.0, DAY, DAY))
+    assert "观察项与证伪条件见 `redlines.yaml`（论文与红线）。" in md
+    assert vf.watch[0] not in md

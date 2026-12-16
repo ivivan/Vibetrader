@@ -15,6 +15,7 @@ import pandas as pd
 from vibetrader.config import BENCHMARKS, MARKET_SERIES, YIELD_SERIES
 from vibetrader.market.events import earnings_timing
 from vibetrader.models import Fact
+from vibetrader.redlines.params import RedLinesFile
 from vibetrader.valuation.engine import ValuationResult
 from vibetrader.valuation.params import SCENARIOS, ValuationFile
 from vibetrader.valuation.report import (
@@ -232,6 +233,9 @@ class ChangesView:
     comparison: pd.DataFrame | None
     reality: list[str]
     facts_note: str | None
+    redlines: RedLinesFile | None = (
+        None  # research/<T>/redlines.yaml; its written lines need a status each update
+    )
 
 
 def _position(r: ValuationResult) -> str:
@@ -313,8 +317,17 @@ def render_briefing(v: ChangesView) -> str:
             f"- 概率事件（每次更新都要重新评估）：避免熊市「{avoid.event}」{avoid.p:.0%}；"
             f"牛市条件「{bull.event}」{bull.p:.0%}"
         )
-    out += [f"- [ ] {w}" for w in v.file.watch]
-    out += [f"- [ ] {w}" for w in v.file.invalidation]
-    if not (v.file.watch or v.file.invalidation):
-        out.append("参数文件没有观察清单或失效条件。")
+    if v.redlines is None:
+        out.append("还没有红线文件。")
+    else:
+        written = [
+            line for line in [*v.redlines.overheat, *v.redlines.thesis_broken] if line.check_type is None
+        ]
+        for line in written:
+            s = line.status
+            done = f"（上次核查：{s.checked}，{s.note}）" if s else "（尚未核查）"
+            out.append(f"- [ ] {line.text}{done}")
+        out += [f"- [ ] 观察：{w}" for w in v.redlines.watch]
+        if not written and not v.redlines.watch:
+            out.append("红线文件里没有需要人工核查的文字红线或观察项。")
     return "\n".join(out) + "\n"

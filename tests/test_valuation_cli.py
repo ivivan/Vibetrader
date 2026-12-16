@@ -88,7 +88,7 @@ def test_cli_changes_without_data(research, capsys):
     assert main(["RKLB", "--changes"]) == 0
     out = capsys.readouterr().out
     assert "# RKLB 自 2026-09-22 以来的变化" in out and "没有已保存的收盘价" in out
-    assert "- [ ] Neutron 明确延至 2028 以后" in out
+    assert "还没有红线文件。" in out  # watch lists moved to redlines.yaml
 
 
 def test_cli_changes_excludes_other_modes(research):
