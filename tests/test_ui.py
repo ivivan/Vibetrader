@@ -13,7 +13,7 @@ from vibetrader.models import EarningsEvent, Filing
 from vibetrader.services import Service
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-PAGES = ["daily.py", "holdings.py", "position.py", "trades.py", "status.py", "valuation.py"]
+PAGES = ["overview.py", "daily.py", "holdings.py", "position.py", "trades.py", "status.py", "valuation.py"]
 FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
 HEADER = "date,action,ticker,shares,price,amount,fees,strategy,account,note\n"
 TODAY = date.today()
@@ -72,9 +72,28 @@ def test_page_renders(populated, page):
 def test_main_app_renders(populated):
     at = AppTest.from_file(str(UI / "streamlit_app.py")).run(timeout=30)
     assert not at.exception, at.exception
+    assert at.title[0].value == "总览"  # the overview is the default page
 
 
-@pytest.mark.parametrize("page", ["daily.py", "holdings.py", "position.py"])
+def _tickers(at):
+    return {t for df in at.dataframe if "ticker" in df.value.columns for t in df.value["ticker"]}
+
+
+def test_overview_renders_holdings_and_watch(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert at.title[0].value == "总览"
+    assert {"AAPL", "AMZN", "RKLB"} <= _tickers(at)  # held, watchlist, valuation-only
+    assert [h.value for h in at.subheader][:2] == ["持仓", "观察"]
+
+
+def test_overview_shows_bad_file_note(populated, research):
+    (research / "RKLB" / "valuation.yaml").write_text("ticker: RKLB\n", encoding="utf-8")
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception and any("估值文件有误" in w.value for w in at.warning)
+
+
+@pytest.mark.parametrize("page", ["overview.py", "daily.py", "holdings.py", "position.py"])
 def test_pages_with_empty_store_show_info(tmp_path, monkeypatch, page):
     monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD, update=False)))
     at = AppTest.from_file(str(UI / "views" / page)).run(timeout=30)
@@ -85,8 +104,8 @@ def test_ledger_error_shown(tmp_path, monkeypatch):
     bad = GOOD + f"{TODAY - timedelta(days=20)},SELL,AAPL,99,90,,,,,\n"
     monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD)))
     (tmp_path / "trades.csv").write_text(HEADER + bad, encoding="utf-8")
-    at = AppTest.from_file(str(UI / "views" / "holdings.py")).run(timeout=30)
-    assert not at.exception and len(at.error) > 0
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception and any("trades.csv 有问题" in e.value for e in at.error)
 
 
 def test_service_not_cached_across_reruns(tmp_path, monkeypatch):

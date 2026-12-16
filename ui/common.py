@@ -40,16 +40,16 @@ def guard[T](fn: Callable[[], T]) -> T:
     try:
         return fn()
     except LedgerError as e:
-        st.error(f"Problem in trades.csv, {e}. Fix the file and refresh.")
+        st.error(f"trades.csv 有问题：{e}。改好文件后刷新。")
         st.stop()
     except FileNotFoundError as e:
-        st.error(f"Missing file: {e.filename}")
+        st.error(f"缺少文件：{e.filename}")
         st.stop()
 
 
 def require_data(svc: Service) -> None:
     if svc.latest_day() is None:
-        st.info("No price data yet. Open **Data status** and press **Update prices**.")
+        st.info("还没有价格数据。打开「数据状态」页，点击「更新价格」。")
         st.stop()
 
 
@@ -83,3 +83,20 @@ def fmt(v, pattern: str, transform=None) -> str:
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return "—"
     return pattern.format(transform(v) if transform else v)
+
+
+# overview tables (Service.overview): English frame columns → Chinese labels
+OVERVIEW_LABELS = {
+    "ticker": st.column_config.TextColumn("代码"),
+    "weight": st.column_config.NumberColumn("仓位", format="percent"),
+    "market_value": st.column_config.NumberColumn("市值", format="dollar"),
+    "day_change_pct": st.column_config.NumberColumn("今日", format="percent"),
+    "close": st.column_config.NumberColumn("现价", format="dollar"),
+    "unrealized_pct": st.column_config.NumberColumn("浮动盈亏", format="percent"),
+    "band": st.column_config.TextColumn("估值区间"),
+    "weighted": st.column_config.NumberColumn("加权估值", format="dollar"),
+    "weighted_vs_price": st.column_config.NumberColumn("相对现价", format="percent"),
+    "next_earnings": st.column_config.DateColumn("下次财报"),
+    "earnings_timing": st.column_config.TextColumn("时间"),
+    "days_to_earnings": st.column_config.NumberColumn("距今天数", format="%d"),
+}
