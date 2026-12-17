@@ -74,7 +74,7 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
 - **Pages (stock-centred, design `docs/superpowers/specs/2026-12-16-stock-centred-ui-design.md`):** 总览
   (`views/overview.py`, default; `Service.overview()`: holdings by weight + watched/valued stocks, band and weighted
   value; a row click opens the stock page), 个股 (`views/stock.py`, ticker in `?t=`; tabs 概况 / 估值 / 检验 /
-  消息与财报; `Service.universe()` lists every ticker, `Service.facts()` works without a valuation file), 每日复盘,
+  消息与财报; `Service.universe()` lists every ticker, `Service.facts()` works without a valuation file), 风险 (`views/risk.py`), 每日复盘,
   数据状态. New per-stock features get their own tab, not more sections in 估值. UI text is Chinese
   (labels via `column_config`; service frames keep English column names); error details may stay English.
 - `ui/` is an installed package (`ui.common`) so pages work both under `st.navigation` and `AppTest`.
@@ -131,6 +131,12 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   valuation or red line. `Service.quality()` → 个股 tab 质量体检; 总览 column 质量 (`quality_summary`, e.g. `🟡 3/5`).
   Cover-page share counts aren't split-adjusted: after a ×1.8 jump between two covers (split, reverse split, SPAC
   listing) the share history restarts (`shares_history_break`); under 2 years left → no five-year share change.
+- **Risk board (风险)** (`analysis/risk.py`, page `views/risk.py` after 总览, design
+  `docs/superpowers/specs/2026-12-17-risk-board-design.md`): for single-stock hedging. Per held stock: 平时一天 (std of
+  the last 60 returns), 一个月常见范围 (× √21, also in $), next earnings, 过去财报后一天 (mean |move| on the reaction day of
+  the last 8 earnings with a known time), 个股自身占比 (1 − R² vs QQQ) and beta (250 days, ≥ 60). Summary: QQQ −5% →
+  account $ and %; groups = own parts (return − beta × QQQ) correlated ≥ 0.5 over 120 days (≥ 60 shared), connected.
+  No verdicts, no option prices, no diversify wording; too little history → —.
 - **Holding review (持仓复核)** (`analysis/review.py`, design `docs/superpowers/specs/2026-12-17-holding-review-design.md`):
   fixed rules borrowed from the ai-berkshire masters' checklist, no AI role play. Per valued stock: a red line crossed →
   考虑减仓; valuation unusable (no/bad file, no price, no band, engine error) → —; otherwise the stock's own price band

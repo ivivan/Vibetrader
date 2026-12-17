@@ -15,8 +15,10 @@ from vibetrader.analysis import snapshot, technicals
 from vibetrader.analysis.indicators import indicators
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
 from vibetrader.analysis.moves import Cause, DayMove, day_move, describe, move_causes, short_label
+from vibetrader.analysis.moves import _closes as close_series
 from vibetrader.analysis.quality import QUALITY_ICONS, Measure, measures, quality_summary  # noqa: F401 - icons re-exported for ui/
 from vibetrader.analysis.review import Verdict, verdict
+from vibetrader.analysis.risk import daily_sd, earnings_reaction, market_fit, month_range, own_groups
 from vibetrader.config import (
     BENCHMARKS,
     MARKET_SERIES,
@@ -98,6 +100,20 @@ OVERVIEW_COLUMNS = [
     "review",
     *NEXT_EARNINGS_COLUMNS,
 ]
+RISK_COLUMNS = [
+    "ticker",
+    "market_value",
+    "daily_sd",
+    "month_sd",
+    "month_usd",
+    "next_earnings",
+    "earnings_timing",
+    "earnings_move",
+    "earnings_count",
+    "own_share",
+    "beta",
+]
+TIMING_ZH = {"before open": "盘前", "after close": "盘后", "during market": "盘中"}
 WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
 BAD_FILE = "文件有误"
 NO_QUALITY = "—"
@@ -165,6 +181,17 @@ class QualityView:
     as_of: date | None  # newest period among the 12-month items used
     form: str | None  # that fact's form, e.g. 10-Q
     reason: str | None  # why there is no check, in plain Chinese
+
+
+@dataclass
+class RiskView:
+    """The 风险 board: per-stock risk for single-stock hedging, an account summary and move-together groups."""
+
+    day: date | None
+    table: pd.DataFrame  # RISK_COLUMNS, held stocks, largest position first
+    summary: list[str]  # plain Chinese sentences
+    groups: list[tuple[list[str], float]]  # tickers and their average correlation
+    notes: list[str]
 
 
 @dataclass
@@ -729,6 +756,68 @@ class Service:
         if v.error:
             return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}", v
         return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None, v
+
+    # --- risk board -------------------------------------------------------------------------------------------
+    def risk(self) -> RiskView:
+        """风险: each held stock's typical move, one-month range, earnings reaction, own share and beta; the account's
+        change if QQQ falls 5%; and the groups whose own parts move together. No verdicts."""
+        day = self.latest_day()
+        h = self.holdings(day) if day is not None else pd.DataFrame()
+        if h.empty:
+            return RiskView(day, pd.DataFrame(columns=RISK_COLUMNS), [], [], ["没有持仓"])
+        tickers = list(h["ticker"])
+        prices = self.store.get_prices([*tickers, MOVE_BENCHMARK], end=day)
+        closes = {tk: close_series(prices, tk) for tk in tickers}
+        market = close_series(prices, MOVE_BENCHMARK)
+        earnings = self.store.get_earnings(tickers)
+        nxt = self.next_earnings(tickers).set_index("ticker")
+        rows = []
+        for p in h.itertuples():
+            c = closes[p.ticker]
+            sd = daily_sd(c)
+            beta, own = market_fit(c, market)
+            whens = list(earnings.loc[earnings["ticker"] == p.ticker, "when"])
+            move, count = earnings_reaction(c, whens, day)
+            month = month_range(sd)
+            e = nxt.loc[p.ticker] if p.ticker in nxt.index else None
+            rows.append(
+                {
+                    "ticker": p.ticker,
+                    "market_value": p.market_value,
+                    "daily_sd": sd,
+                    "month_sd": month,
+                    "month_usd": p.market_value * month,
+                    "next_earnings": None if e is None else e["next_earnings"],
+                    "earnings_timing": "" if e is None else TIMING_ZH.get(e["earnings_timing"], ""),
+                    "earnings_move": move,
+                    "earnings_count": count,
+                    "own_share": own,
+                    "beta": beta,
+                }
+            )
+        table = (
+            pd.DataFrame(rows, columns=RISK_COLUMNS)
+            .sort_values("market_value", ascending=False, na_position="last")
+            .reset_index(drop=True)
+        )
+
+        account = account_value(self._book(), self.store.get_prices(), day)
+        total = account.get("total", float("nan"))
+        if table["market_value"].isna().any() or total is None or math.isnan(total) or total <= 0:
+            first = "有持仓缺少价格，暂不计算账户合计。"
+        else:
+            betas = table["beta"].fillna(1.0)
+            loss = float((table["market_value"] * betas).sum() * 0.05)
+            first = f"QQQ 跌 5% → 账户约 −${loss:,.0f}（−{loss / total:.1%}）"
+            unmeasured = int(table["beta"].isna().sum())
+            if unmeasured:
+                first += f"（{unmeasured} 只股票上市不久，按与大盘同幅度估算）"
+        groups, short, count = own_groups({tk: c for tk, c in closes.items() if not c.empty}, market)
+        no_prices = [tk for tk, c in closes.items() if c.empty]
+        count += len(no_prices)
+        notes = [f"{tk} 历史太短，未参与分组" for tk in [*short, *no_prices]]
+        summary = [first, f"{len(tickers)} 只股票，走势上分成 {count} 组"]
+        return RiskView(day, table, summary, groups, notes)
 
     # --- holding review ---------------------------------------------------------------------------------------
     def _verdict(
