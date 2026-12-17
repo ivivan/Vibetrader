@@ -1,0 +1,59 @@
+# RKLB valuation parameters. Numbers recomputed by: python -m vibetrader.valuation RKLB
+# Proposal 2026-12-17 (proposals/2026-12-17-proposal.md): Iridium closing ~2026-12-17; no number changes.
+ticker: RKLB
+as_of: 2026-12-17
+model: ev_sales
+target_year: 2028
+price: {value: 53.79, kind: fact, source: "12/16 close (Yahoo, local store)", date: 2026-12-16}
+
+scenarios:
+  bear:
+    revenue: {value: 1.2B, kind: assumption, source: "2028 Rocket Lab own business = 2.2B combined − Iridium 1.0B; Neutron slips again"}
+    ev_sales: {value: 4, kind: assumption, source: "bear grows ~15%/yr: at 6x the cash-flow check needs a lasting 37% core FCF margin; 4x needs 25%"}
+    segment_revenue: {value: 1.0B, kind: assumption, source: "Iridium 2028; Q3-2026 run-rate 0.98B, ~1%/yr"}
+    segment_ev_sales: {value: 5, kind: assumption, source: "Iridium below deal price (8.1x sales / 14.7x op. EBITDA incl. control premium)"}
+    net_debt: {value: 1.23B, kind: assumption, source: "pro-forma: 10-Q cash+securities 4.70B − Iridium cash 2.86B − fees 0.10B − Iridium term loans 1.775B − burn 1.2B to end-2028"}
+    diluted_shares: {value: 800M, kind: assumption, source: "pro-forma 727M (632M common + 41M pref + 11M awards + 42M Iridium stock) +10% further raises"}
+    discount_rate: {value: 12%, kind: assumption, source: "10y Treasury 4.93% + ~7 pts premium for a loss-making high-risk stock"}
+    years: {value: 1, kind: assumption, source: "a 2028 forward multiple is what the market pays at end-2027; discount one year to today"}
+  base:
+    revenue: {value: 1.9B, kind: assumption, source: "2028 own business ~1.9B (2027 consensus 1.34B; Neutron 2027 debut); unchanged"}
+    ev_sales: {value: 8, kind: assumption, source: "at 10x the core needs a lasting 27% FCF margin (above any listed aerospace peer); 8x needs 22%"}
+    segment_revenue: {value: 1.1B, kind: assumption, source: "Iridium 2028; run-rate 0.98B growing ~5%/yr; unchanged"}
+    segment_ev_sales: {value: 6.5, kind: assumption, source: "deal price 8.1x sales less a typical ~25% control premium"}
+    net_debt: {value: 0.63B, kind: assumption, source: "pro-forma as bear, burn 0.6B to end-2028"}
+    diluted_shares: {value: 745M, kind: assumption, source: "pro-forma 727M +2.5% SBC to 2028"}
+    discount_rate: {value: 12%, kind: assumption, source: "as bear"}
+    years: {value: 1, kind: assumption, source: "as bear"}
+  bull:
+    revenue: {value: 3.25B, kind: assumption, source: "2028 own business = 4.4B combined − Iridium 1.15B; Neutron cadence one year later than prior bull"}
+    ev_sales: {value: 14, kind: assumption, source: "unchanged; needs 38% core margin: bull deliberately assumes exceptional reusable-launch economics"}
+    segment_revenue: {value: 1.15B, kind: assumption, source: "Iridium 2028; ~8%/yr (Q3-2026 growth rate) kept"}
+    segment_ev_sales: {value: 8, kind: assumption, source: "the deal price (8.1x) proves right: spectrum + defense synergies"}
+    net_debt: {value: 0.23B, kind: assumption, source: "pro-forma as bear, burn 0.2B to end-2028"}
+    diluted_shares: {value: 727M, kind: assumption, source: "pro-forma 727M, no further raises (ratio <0.4 if RKLB >$67.50 at close)"}
+    discount_rate: {value: 12%, kind: assumption, source: "as bear"}
+    years: {value: 1, kind: assumption, source: "as bear"}
+
+probability_tree:
+  avoid_bear: {event: "Neutron 2027 年底前完成首飞", p: 60%}
+  bull_if: {event: "Neutron 2028 年完成至少 3 次发射（公司计划的第二年节奏）", p: 30%}
+
+bands:
+  - {high: 20, label: 明显悲观}
+  - {low: 25, high: 40, label: 基准区间}
+  - {low: 45, high: 60, label: 需验证区间}
+  - {low: 65, high: 85, label: 牛市定价}
+  - {low: 100, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+notes:
+  conclusion: FCC 于 12 月 15 日批准，Iridium 约 12 月 17 日交割，比原先假设的 2027 年中早约半年；2028 年的数字本来就按 Iridium 全年并表计算，股价低于 $67.50 时按最高换股比例发行（约 4200 万股），也已计入，所以参数不变。加权约 $27，现价约 $54 仍需 Neutron 按时成功并进入发射节奏。
+  thesis: 收入 ≈ 已交付业务 + 订单积压转化 + 新项目商业化 + 并购并表
+  rating: hold
+
+narratives:
+  bear: Neutron 再次推迟、2028 仅少量飞行；Iridium 2026 年 12 月交割但协同慢；现金消耗高，交割后再融资约 10%。
+  base: Neutron 2027 年中首飞、2028 年低频商业发射；Iridium 2026 年 12 月交割，2027、2028 年全年并表；仅 SBC 稀释。
+  bull: Neutron 2027 上半年首飞并较快进入可复用节奏；Iridium 2026 年 12 月交割，频谱 + 国防/企业服务打开第二曲线；无需再融资。
