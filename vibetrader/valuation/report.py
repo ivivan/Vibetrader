@@ -9,7 +9,7 @@ import pandas as pd
 
 from vibetrader.models import Fact
 from vibetrader.valuation.engine import ValuationResult
-from vibetrader.valuation.models import MODELS
+from vibetrader.valuation.models import MODELS, ebitda_reference
 from vibetrader.valuation.params import SCENARIO_LABELS, SCENARIOS, ValuationFile
 
 INPUT_LABELS = {
@@ -30,6 +30,7 @@ INPUT_LABELS = {
     "payout_share": "分给渠道的比例",
     "other_income": "其他收入",
     "operating_costs": "运营成本",
+    "ev_gross_profit": "毛利倍数",
 }
 _MONEY = {
     "revenue",
@@ -41,7 +42,7 @@ _MONEY = {
     "other_income",
     "operating_costs",
 }
-_MULTIPLE = {"ev_sales", "ev_ebitda", "segment_ev_sales"}
+_MULTIPLE = {"ev_sales", "ev_ebitda", "ev_gross_profit", "segment_ev_sales"}
 CORE_LABELS = {
     "revenue": "核心业务收入",
     "ev_sales": "核心 EV/Sales",
@@ -482,6 +483,10 @@ def render_report(vf: ValuationFile, result: ValuationResult, facts: dict[str, F
         _markdown_table(scenario_table(vf, result)),
         "",
     ]
+    ebitda = {s: ebitda_reference(vf.model, vf.inputs(s)) for s in SCENARIOS}
+    if any(v is not None for v in ebitda.values()):
+        parts = [f"{SCENARIO_LABELS[s]} {_money(v) if v is not None else '—'}" for s, v in ebitda.items()]
+        out += ["扣除运营成本后的 EBITDA（只作对照）：" + " · ".join(parts), ""]
     for s in SCENARIOS:
         if s in vf.narratives:
             out.append(f"- **{SCENARIO_LABELS[s]}**：{vf.narratives[s]}")

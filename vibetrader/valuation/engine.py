@@ -18,13 +18,13 @@ from vibetrader.valuation.cashcheck import (
     fcf_margin_now,
     required_margin,
 )
-from vibetrader.valuation.models import MODELS, implied, value_per_share
+from vibetrader.valuation.models import MODELS, ebitda_reference, implied, value_per_share
 from vibetrader.valuation.params import SCENARIO_LABELS, SCENARIOS, Band, ValuationFile
 
 STALE_DAYS = 7
 FAST_GROWTH = 0.40  # yearly revenue growth few companies sustain for several years
 SENSITIVITY_STEPS = (0.6, 0.8, 1.0, 1.2, 1.4)
-MULTIPLES = ("ev_sales", "ev_ebitda")
+MULTIPLES = ("ev_sales", "ev_ebitda", "ev_gross_profit")
 DEFAULT_LABELS = ("悲观定价", "合理区间", "需验证区间", "充分乐观定价")
 SHARE_ITEMS = ("shares_outstanding", "diluted_shares")
 THOUSANDS_RATIO = (500, 2000)  # file's share count ÷ reported count that means "filed in thousands"
@@ -311,6 +311,26 @@ def evaluate(
         except ValueError:
             values[name] = math.nan  # reported by _input_checks
     complete = all(math.isfinite(v) for v in values.values())
+    for name in SCENARIOS:
+        if math.isfinite(values[name]):
+            inputs = vf.inputs(name)
+            if values[name] * inputs["diluted_shares"] + inputs["net_debt"] <= 0:
+                checks.append(
+                    Check(
+                        "warning",
+                        f"{SCENARIO_LABELS[name]}：企业价值为负或为零，倍数在这里没有意义；"
+                        "这个情景的价值只剩净现金",
+                    )
+                )
+        ebitda = ebitda_reference(vf.model, vf.inputs(name))
+        if ebitda is not None and ebitda <= 0:
+            checks.append(
+                Check(
+                    "warning",
+                    f"{SCENARIO_LABELS[name]}：毛利扣除运营成本后为负或为零，公司按假设会亏损；"
+                    "毛利倍数没有反映这一点",
+                )
+            )
     if complete and not values["bear"] <= values["base"] <= values["bull"]:
         checks.append(Check("warning", "情景价值没有按 熊市 ≤ 基准 ≤ 牛市 排列"))
 

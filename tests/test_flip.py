@@ -80,3 +80,9 @@ def test_file_not_changed(vf):
     before = vf.inputs("base")
     flip_test(vf, 72.0, TODAY, TODAY)
     assert vf.inputs("base") == before
+
+
+def test_flip_moves_gross_profit_multiple():
+    from vibetrader.valuation.flip import MULTIPLE_INPUTS
+
+    assert "ev_gross_profit" in MULTIPLE_INPUTS

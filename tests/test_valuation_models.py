@@ -148,3 +148,20 @@ def test_implied_yield_ebitda_solves_balance_and_rate():
     check = value_per_share("yield_ebitda", {**YIELD_BASE, "balance": out["balance"]})
     assert check == pytest.approx(100.0)
     assert MODELS["yield_ebitda"].default_sensitivity == ("balance", "yield_rate")
+
+
+GP_BASE = {k: v for k, v in YIELD_BASE.items() if k != "ev_ebitda"} | {"ev_gross_profit": 5}
+
+
+def test_yield_gross_profit_values_gross_profit_not_ebitda():
+    # gross profit = 100B × 3% × 40% + 0.2B = 1.4B; EV 7B; equity 7B + 2B net cash; costs don't enter
+    assert value_per_share("yield_gross_profit", GP_BASE) == pytest.approx(9e9 / 250e6)
+    no_costs = {k: v for k, v in GP_BASE.items() if k != "operating_costs"}
+    assert value_per_share("yield_gross_profit", no_costs) == pytest.approx(9e9 / 250e6)
+
+
+def test_implied_yield_gross_profit():
+    out = implied("yield_gross_profit", GP_BASE, 36.0)
+    assert list(out) == ["balance", "yield_rate", "ev_gross_profit"]
+    assert out["ev_gross_profit"] == pytest.approx(5)
+    assert MODELS["yield_gross_profit"].default_sensitivity == ("balance", "yield_rate")

@@ -23,7 +23,12 @@ def _discount(i: dict[str, float]) -> float:
 
 def _yield_ebitda(i: dict[str, float]) -> float:
     """EBITDA = balance × yield × (1 − share paid to distributors) + other income − operating costs."""
-    return i["balance"] * i["yield_rate"] * (1 - i["payout_share"]) + i["other_income"] - i["operating_costs"]
+    return _gross_profit(i) - i["operating_costs"]
+
+
+def _gross_profit(i: dict[str, float]) -> float:
+    """What the company keeps: balance × yield × (1 − share paid to distributors) + other income."""
+    return i["balance"] * i["yield_rate"] * (1 - i["payout_share"]) + i["other_income"]
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -54,6 +59,25 @@ MODELS: dict[str, ModelSpec] = {
         lambda i: _yield_ebitda(i) * i["ev_ebitda"] / _discount(i) - i["net_debt"],
         ("balance", "yield_rate"),
         ("balance", "yield_rate", "ev_ebitda"),
+    ),
+    # same drivers, valued on gross profit: an EBITDA multiple breaks when fixed costs push EBITDA near zero.
+    # operating_costs is optional and never enters the value (the report shows EBITDA beside it).
+    "yield_gross_profit": ModelSpec(
+        "yield_gross_profit",
+        "收益率驱动毛利倍数",
+        (
+            "balance",
+            "yield_rate",
+            "payout_share",
+            "other_income",
+            "ev_gross_profit",
+            "net_debt",
+            "diluted_shares",
+        ),
+        {"operating_costs": 0.0, "discount_rate": 0.0, "years": 0.0},
+        lambda i: _gross_profit(i) * i["ev_gross_profit"] / _discount(i) - i["net_debt"],
+        ("balance", "yield_rate"),
+        ("balance", "yield_rate", "ev_gross_profit"),
     ),
     "ev_sales": ModelSpec(
         "ev_sales",
@@ -104,6 +128,16 @@ def _complete(model: str, inputs: dict[str, float]) -> dict[str, float]:
     if full.get("discount_rate", 0) <= -1 or full.get("years", 0) < 0:
         raise ValueError("discount_rate must be above -100% and years >= 0")
     return full
+
+
+def ebitda_reference(model: str, inputs: dict[str, float]) -> float | None:
+    """EBITDA beside a gross-profit value (gross profit − operating costs); None if the model or file has none."""
+    if model != "yield_gross_profit" or "operating_costs" not in inputs:
+        return None
+    try:
+        return _yield_ebitda(_complete(model, inputs))
+    except ValueError:
+        return None
 
 
 def value_per_share(model: str, inputs: dict[str, float]) -> float:
