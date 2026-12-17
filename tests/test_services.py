@@ -972,7 +972,7 @@ def test_risk_table_rows_and_columns(tmp_path):
 def test_risk_summary_sentences(tmp_path):
     v = _risk_svc(tmp_path).risk()
     assert v.summary[0].startswith("QQQ 跌 5% → 账户约 −$")
-    assert v.summary[1].startswith("2 只股票，走势上分成 ")
+    assert v.summary[1] == "2 只股票相当于 2 个独立方向：2 只单独的股票（AAPL、MSFT）"
 
 
 def test_risk_missing_price(tmp_path):
@@ -1019,3 +1019,15 @@ def test_risk_table_marks_groups(tmp_path):
     group = v.table.set_index("ticker")["group"]
     assert group["AAPL"] == group["MSFT"] == "🔵 第 1 组" and group["AMZN"] == "单独"
     assert v.groups == [("🔵 第 1 组", ["AAPL", "MSFT"], pytest.approx(v.groups[0][2]))]
+    assert v.summary[1] == "3 只股票相当于 2 个独立方向：1 个一起涨跌的组合 + 1 只单独的股票（AMZN）"
+
+
+def test_risk_summary_names_short_history(tmp_path):
+    svc = make(
+        tmp_path,
+        holdings=[*HOLDINGS, "ZZZZ,1,10,科技,broker-a,2026-01-02,"],
+        provider=FakeProvider(
+            {**BARS, "AAPL": _noisy(100, 3), "MSFT": _noisy(200, 2), "QQQ": _noisy(300, 3)}
+        ),
+    )
+    assert svc.risk().summary[1].endswith(" + 1 只历史太短未分组（ZZZZ）")

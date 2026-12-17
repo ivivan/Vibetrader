@@ -73,6 +73,8 @@ if v.groups:
     st.markdown("\n".join(f"- {label}：{' · '.join(g)}（组内平均相关 {c:.2f}）" for label, g, c in v.groups))
 else:
     st.markdown("没有明显一起涨跌的组合。")
-st.caption("相关 1.00 表示完全同步，0 表示互不相关；0.5 以上算一组。")
+st.caption(
+    "相关 1.00 表示完全同步，0 表示互不相关。和组里至少一只股票的相关在 0.5 以上就算同组，所以组内平均可能略低于 0.5。"
+)
 for note in v.notes:
     st.caption(note)

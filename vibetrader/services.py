@@ -828,7 +828,14 @@ class Service:
         table.loc[table["ticker"].isin([*short, *no_prices]), "group"] = "—"
         count += len(no_prices)
         notes = [f"{tk} 历史太短，未参与分组" for tk in [*short, *no_prices]]
-        summary = [first, f"{len(tickers)} 只股票，走势上分成 {count} 组"]
+        solo = [tk for tk in tickers if tk in set(table.loc[table["group"] == SOLO, "ticker"])]
+        unplaced = [*short, *no_prices]
+        parts = [f"{len(groups)} 个一起涨跌的组合"] if groups else []
+        if solo:
+            parts.append(f"{len(solo)} 只单独的股票（{'、'.join(solo)}）")
+        if unplaced:
+            parts.append(f"{len(unplaced)} 只历史太短未分组（{'、'.join(unplaced)}）")
+        summary = [first, f"{len(tickers)} 只股票相当于 {count} 个独立方向：{' + '.join(parts)}"]
         return RiskView(day, table, summary, groups, notes)
 
     # --- holding review ---------------------------------------------------------------------------------------
