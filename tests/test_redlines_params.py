@@ -150,3 +150,26 @@ def test_revenue_growth_quarters_capped(tmp_path):
     )
     with pytest.raises(RedLinesError, match="最多 6"):
         load_redlines(write(tmp_path, text))
+
+
+def test_sentiment_and_supply_checks_load(tmp_path):
+    text = EXAMPLE.replace(
+        "watch:",
+        "  - text: 人群过度乐观\n    check: {type: crowd_optimism}\n"
+        "  - text: 盈利预测被下调\n    check: {type: estimate_cuts, ratio: 3}\n"
+        "  - text: USDC 跌破 600 亿\n    check: {type: stablecoin_supply, coin: usdc, min: 60B}\n"
+        "watch:",
+    )
+    rf = load_redlines(write(tmp_path, text))
+    crowd, cuts, supply = rf.thesis_broken[-3:]
+    assert crowd.fields == {"above_target": 0.0, "max_short": 0.02}
+    assert cuts.fields == {"ratio": 3.0}
+    assert supply.fields == {"coin": "USDC", "min": 60e9, "days": 90}
+
+
+def test_stablecoin_supply_needs_a_coin(tmp_path):
+    text = EXAMPLE.replace(
+        "watch:", "  - text: 流通量\n    check: {type: stablecoin_supply, min: 60B}\nwatch:"
+    )
+    with pytest.raises(RedLinesError, match="coin"):
+        load_redlines(write(tmp_path, text))

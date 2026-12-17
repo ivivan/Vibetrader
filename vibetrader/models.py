@@ -113,6 +113,22 @@ class Fact:
     period_start: datetime.date | None = None  # durations (revenue, weighted shares)
 
 
+@dataclass(frozen=True)
+class Sentiment:
+    """One day's crowd snapshot of a stock (Yahoo): analyst targets, estimate revisions, short interest."""
+
+    ticker: str
+    date: datetime.date
+    target_mean: float | None
+    target_high: float | None
+    target_low: float | None
+    analysts: int | None
+    short_pct: float | None  # short interest as a share of the float, e.g. 0.052
+    short_date: datetime.date | None  # the exchange's short-interest date
+    revisions_up: int | None  # next fiscal year's estimate raised, last 30 days
+    revisions_down: int | None
+
+
 class LedgerError(Exception):
     def __init__(self, row: int | None, message: str):
         self.row = row

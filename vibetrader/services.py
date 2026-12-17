@@ -39,6 +39,7 @@ from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
 from vibetrader.market.provider import PriceProvider
+from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
 from vibetrader.redlines.params import (
@@ -46,6 +47,7 @@ from vibetrader.redlines.params import (
     RedLinesFile,
     list_redline_tickers,
     load_redlines,
+    redline_coins,
     redlines_path,
 )
 from vibetrader.store.sqlite import PriceStore
@@ -53,11 +55,14 @@ from vibetrader.update import (
     SEC_SETUP_MESSAGE,
     UpdateReport,
     default_event_providers,
+    default_sentiment_providers,
     event_tickers,
     record_account_snapshot,
     run_events_update,
     run_facts_update,
     run_insider_update,
+    run_sentiment_update,
+    run_supply_update,
     run_update,
     tickers_to_update,
 )
@@ -219,6 +224,10 @@ def _status_kind(name: str) -> str:
         return "facts"
     if name.endswith(" insider"):
         return "insider"
+    if name.endswith(" sentiment"):
+        return "sentiment"
+    if name.endswith(" supply"):
+        return "supply"
     if name.endswith(" filings"):
         return "filings"
     return "prices"
@@ -231,11 +240,14 @@ class Service:
         provider: PriceProvider | None = None,
         today: Callable[[], date] = date.today,
         events: tuple[EarningsProvider, FilingsProvider | None] | None = None,
+        sentiment: tuple[SentimentProvider | None, SupplyProvider | None] | None = None,
     ):
         self.settings = settings
         self.provider = provider
         self.today = today
         self.events = events  # None: Yahoo earnings + SEC filings when a contact is configured
+        # None: Yahoo + DefiLlama, but only on a real run (no price provider given); tests pass fakes
+        self.sentiment = sentiment
         self.store = PriceStore(settings.db_path)
 
     # --- inputs -------------------------------------------------------------------------------------------
@@ -488,7 +500,8 @@ class Service:
 
     def run_update(self) -> UpdateReport:
         """Prices for everything (incl. benchmarks), then earnings and SEC filings for companies."""
-        if self.provider is None:
+        real = self.provider is None
+        if real:
             from vibetrader.market.yahoo import YahooProvider
 
             self.provider = YahooProvider()
@@ -501,8 +514,13 @@ class Service:
         )
         facts = run_facts_update(filings, self.store, self._sec_tickers(), datetime.now())
         insider = run_insider_update(filings, self.store, self.redline_tickers(), today, datetime.now())
+        crowd, supply = self.sentiment or (default_sentiment_providers() if real else (None, None))
+        senti = run_sentiment_update(crowd, self.store, self.redline_tickers(), today, datetime.now())
+        coins = run_supply_update(supply, self.store, self.redline_coins(), datetime.now())
         record_account_snapshot(self.store, self._raw_book())
-        return UpdateReport(report.results + events.results + facts.results + insider.results)
+        return UpdateReport(
+            report.results + events.results + facts.results + insider.results + senti.results + coins.results
+        )
 
     # --- valuation ----------------------------------------------------------------------------------------
     def valuation_tickers(self) -> list[str]:
@@ -684,6 +702,9 @@ class Service:
     def redline_tickers(self) -> list[str]:
         return list_redline_tickers(self.settings.research_dir)
 
+    def redline_coins(self) -> list[str]:
+        return redline_coins(self.settings.research_dir)
+
     def _redline_inputs(self, tk: str) -> Inputs:
         """Everything the checks read, from the store and the valuation file (when it is usable)."""
         today = self.today()
@@ -712,6 +733,8 @@ class Service:
             insider=self.store.get_insider(tk, today - timedelta(days=365)),
             latest_filing=max(review) if not review.empty else None,
             insider_fetched=self.store.last_ok_fetch(f"{tk} insider") is not None,
+            sentiment=self.store.latest_sentiment(tk),
+            supply={c: self.store.get_series(f"{c} supply") for c in self.redline_coins()},
         )
 
     def redlines(self, ticker: str) -> RedLinesView | None:

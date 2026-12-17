@@ -29,8 +29,14 @@ from vibetrader.market.events import (
 from vibetrader.market.facts import FACTS_VERSION
 from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
+from vibetrader.market.sentiment import (
+    LlamaSupply,
+    SentimentProvider,
+    SupplyProvider,
+    YahooSentiment,
+)
 from vibetrader.models import Trade
-from vibetrader.redlines.params import list_redline_tickers
+from vibetrader.redlines.params import list_redline_tickers, redline_coins
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.valuation.params import list_tickers
 
@@ -251,6 +257,47 @@ def run_insider_update(
     return UpdateReport(results)
 
 
+def run_sentiment_update(
+    provider: SentimentProvider | None, store: PriceStore, tickers: list[str], today: date, now: datetime
+) -> UpdateReport:
+    """Today's crowd snapshot (Yahoo) for each red-lined stock; a failure is logged, never raised."""
+    results: list[UpdateResult] = []
+    if provider is None:
+        return UpdateReport(results)
+    for t in tickers:
+        try:
+            s = provider.snapshot(t, today)
+        except Exception as e:  # noqa: BLE001 - one stock must not stop the rest
+            _record(store, results, UpdateResult(f"{t} sentiment", False, 0, f"{type(e).__name__}: {e}"), now)
+            continue
+        store.save_sentiment(s)
+        _record(store, results, UpdateResult(f"{t} sentiment", True, 1, f"{s.analysts or 0} analysts"), now)
+    return UpdateReport(results)
+
+
+def run_supply_update(
+    provider: SupplyProvider | None, store: PriceStore, coins: list[str], now: datetime
+) -> UpdateReport:
+    """Daily circulating supply (DefiLlama) of each stablecoin a red line names; stored as "<COIN> supply"."""
+    results: list[UpdateResult] = []
+    if provider is None:
+        return UpdateReport(results)
+    for coin in coins:
+        name = f"{coin} supply"
+        try:
+            points = provider.history(coin)
+        except Exception as e:  # noqa: BLE001
+            _record(store, results, UpdateResult(name, False, 0, f"{type(e).__name__}: {e}"), now)
+            continue
+        store.save_series(name, points)
+        _record(store, results, UpdateResult(name, bool(points), len(points), f"{len(points)} days"), now)
+    return UpdateReport(results)
+
+
+def default_sentiment_providers() -> tuple[SentimentProvider, SupplyProvider]:
+    return YahooSentiment(), LlamaSupply()
+
+
 def record_account_snapshot(store: PriceStore, book: Book) -> date | None:
     """Store the account's value on the latest stored market day; None (nothing written) for an empty book,
     without prices, or when a held stock has no price (a gap must not become a false history point)."""
@@ -312,7 +359,12 @@ def main() -> None:
     sec_tickers = sorted(set(watchlist))  # held, watched, valued and red-lined: all get SEC facts
     facts = run_facts_update(filings, store, sec_tickers, datetime.now())
     insider = run_insider_update(filings, store, redline_tickers, today, datetime.now())
-    report = UpdateReport(report.results + events.results + facts.results + insider.results)
+    crowd, supply = default_sentiment_providers()
+    senti = run_sentiment_update(crowd, store, redline_tickers, today, datetime.now())
+    coins = run_supply_update(supply, store, redline_coins(settings.research_dir), datetime.now())
+    report = UpdateReport(
+        report.results + events.results + facts.results + insider.results + senti.results + coins.results
+    )
     record_account_snapshot(store, book)
     for r in report.results:
         print(f"{'OK  ' if r.ok else 'FAIL'} {r.ticker:<8} {r.message}")

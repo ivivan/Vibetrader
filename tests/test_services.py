@@ -1042,3 +1042,40 @@ def test_risk_summary_names_short_history(tmp_path):
         ),
     )
     assert svc.risk().summary[1].endswith(" + 1 只历史太短未分组（ZZZZ）")
+
+
+# --- crowd sentiment and stablecoin supply -------------------------------------------------------------------
+def test_sentiment_and_supply_reach_the_red_lines(tmp_path):
+    from vibetrader.market.sentiment import FakeSentiment, FakeSupply
+    from vibetrader.models import Sentiment
+
+    research = tmp_path / "research"
+    redlines(
+        tmp_path,
+        "NVDA",
+        "overheat:\n  - text: 人群过度乐观\n    check: {type: crowd_optimism}\n"
+        "thesis_broken:\n  - text: USDC 跌破\n    check: {type: stablecoin_supply, coin: USDC, min: 60B}\n",
+    )
+    (tmp_path / "holdings.csv").write_text(HEADER + "\n".join(HOLDINGS) + "\n", encoding="utf-8")
+    snap = Sentiment("NVDA", TODAY, 55.0, 80.0, 40.0, 20, 0.01, TODAY, 2, 1)
+    sentiment = FakeSentiment({"NVDA": snap})
+    supply = FakeSupply({"USDC": [(TODAY - timedelta(days=i), 69e9) for i in range(100)]})
+    svc = Service(
+        Settings(tmp_path, research_dir=research),
+        provider=FakeProvider({**BARS, "NVDA": daily(62)}),
+        today=lambda: TODAY,
+        events=(EVENTS, EVENTS),
+        sentiment=(sentiment, supply),
+    )
+    svc.run_update()
+    assert sentiment.calls == 1  # red-lined stocks only
+    v = svc.redlines("NVDA")
+    assert v.overheat[0].state == "hit"  # $62 ≥ $55 target and 1% short
+    assert v.thesis_broken[0].state == "ok" and "690 亿美元" in v.thesis_broken[0].message
+    kinds = svc.data_status().set_index("ticker")["kind"]
+    assert kinds["NVDA sentiment"] == "sentiment" and kinds["USDC supply"] == "supply"
+
+
+def test_fake_price_provider_never_fetches_sentiment(tmp_path):
+    svc = make_research(tmp_path)  # FakeProvider, no sentiment providers passed: nothing reaches the network
+    assert not any(t.endswith((" sentiment", " supply")) for t in svc.data_status()["ticker"])

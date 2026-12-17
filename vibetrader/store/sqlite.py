@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from vibetrader.models import EarningsEvent, Fact, Filing, InsiderTrade, Split
+from vibetrader.models import EarningsEvent, Fact, Filing, InsiderTrade, Sentiment, Split
 
 EARNINGS_COLUMNS = ["ticker", "when", "eps_estimate", "eps_reported", "surprise_pct"]
 INSIDER_COLUMNS = [f for f in InsiderTrade.__dataclass_fields__]
@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS facts(ticker TEXT, cik INTEGER, item TEXT, value REAL
 CREATE TABLE IF NOT EXISTS insider_trades(ticker TEXT, accession TEXT, line INTEGER, filed TEXT, trade_date TEXT,
     owner TEXT, role TEXT, code TEXT, shares REAL, price REAL, planned INTEGER, PRIMARY KEY(accession, line));
 CREATE TABLE IF NOT EXISTS insider_parsed(accession TEXT, ticker TEXT, at TEXT, PRIMARY KEY(accession, ticker));
+CREATE TABLE IF NOT EXISTS sentiment(ticker TEXT, date TEXT, target_mean REAL, target_high REAL, target_low REAL,
+    analysts INTEGER, short_pct REAL, short_date TEXT, revisions_up INTEGER, revisions_down INTEGER,
+    PRIMARY KEY(ticker, date));
+CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
 
@@ -304,6 +308,50 @@ class PriceStore:
             return {
                 a for (a,) in c.execute("SELECT accession FROM insider_parsed WHERE ticker = ?", (ticker,))
             }
+
+    def save_sentiment(self, s: Sentiment) -> None:
+        """One row per stock and day; a re-run on the same day replaces it."""
+        iso = lambda d: None if d is None else d.isoformat()
+        with self._conn() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO sentiment VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    s.ticker,
+                    s.date.isoformat(),
+                    s.target_mean,
+                    s.target_high,
+                    s.target_low,
+                    s.analysts,
+                    s.short_pct,
+                    iso(s.short_date),
+                    s.revisions_up,
+                    s.revisions_down,
+                ),
+            )
+
+    def latest_sentiment(self, ticker: str) -> Sentiment | None:
+        with self._conn() as c:
+            r = c.execute(
+                "SELECT * FROM sentiment WHERE ticker = ? ORDER BY date DESC LIMIT 1", (ticker,)
+            ).fetchone()
+        if r is None:
+            return None
+        day = lambda v: None if v is None else date.fromisoformat(v)
+        return Sentiment(r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5], r[6], day(r[7]), r[8], r[9])
+
+    def save_series(self, name: str, points: list[tuple[date, float]]) -> None:
+        with self._conn() as c:
+            c.executemany(
+                "INSERT OR REPLACE INTO series VALUES (?,?,?)", [(name, d.isoformat(), v) for d, v in points]
+            )
+
+    def get_series(self, name: str) -> pd.Series:
+        """A named daily series (e.g. "USDC supply"), oldest first, indexed by date; empty when absent."""
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT date, value FROM series WHERE name = ? ORDER BY date", (name,)
+            ).fetchall()
+        return pd.Series([v for _, v in rows], index=[date.fromisoformat(d) for d, _ in rows], dtype=float)
 
     def get_insider(self, ticker: str, since: date) -> pd.DataFrame:
         """Trades on or after `since`, oldest first. An amendment (4/A) repeats the original's rows: a row with the

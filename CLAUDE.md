@@ -117,6 +117,14 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   and their Form 4s from the last 90 days are parsed once (`market/insider.py`, tables `insider_trades` /
   `insider_parsed`, fetch-log rows `"<T> insider"`). Facts also keep `shares_outstanding_prior` (about a year
   earlier) and `revenue_q1`…`revenue_q10` (newest first; a fourth quarter = year − nine months).
+- **Sentiment and supply checks** (step 7 batch 1, `market/sentiment.py`, design
+  `docs/superpowers/specs/2026-12-17-sentiment-and-supply-checks-design.md`): three more red-line checks.
+  `crowd_optimism` (price vs analysts' mean target + short % of float, Yahoo), `estimate_cuts` (next-year EPS
+  revisions down vs up over 30 days, Yahoo), `stablecoin_supply` (`coin`, `min`, `days`; daily circulation from
+  DefiLlama, no key, only the coin id is sent). Fewer than 3 analysts → unknown. Red-line tickers get one sentiment
+  snapshot a day (table `sentiment`, fetch-log `"<T> sentiment"`); coins named by any `stablecoin_supply` line get
+  their history (table `series`, fetch-log `"<COIN> supply"`). Tests pass
+  `sentiment=(FakeSentiment(...), FakeSupply(...))` to `Service`; real providers are used only when `provider` is None.
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design

@@ -7,13 +7,13 @@ Each check gives a state (ok / near / hit / unknown) and one Chinese sentence wi
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
 
 import pandas as pd
 
-from vibetrader.models import Fact
+from vibetrader.models import Fact, Sentiment
 from vibetrader.redlines.params import RedLine
 from vibetrader.valuation.params import SCENARIO_LABELS
 
@@ -35,6 +35,10 @@ class Inputs:
     insider: pd.DataFrame  # store.get_insider frame
     latest_filing: date | None  # newest 10-Q / 10-K / 8-K (or amendment)
     insider_fetched: bool  # a Form 4 fetch has succeeded for this ticker at least once
+    sentiment: Sentiment | None = None  # newest stored crowd snapshot
+    supply: dict[str, pd.Series] = field(
+        default_factory=dict
+    )  # coin → daily circulating supply, oldest first
 
 
 @dataclass(frozen=True)
@@ -176,6 +180,76 @@ def _insider_selling(f: dict, x: Inputs) -> tuple[State, str]:
     return state, msg
 
 
+NO_SENTIMENT = "尚未获取分析师与做空数据：更新价格后会自动获取。"
+MIN_ANALYSTS = 3
+
+
+def _crowd_optimism(f: dict, x: Inputs) -> tuple[State, str]:
+    s = x.sentiment
+    if s is None:
+        return "unknown", NO_SENTIMENT
+    if s.analysts is None or s.analysts < MIN_ANALYSTS:
+        return "unknown", f"跟踪的分析师不足 {MIN_ANALYSTS} 位，平均目标价没有代表性。"
+    if _missing(x.price):
+        return "unknown", "没有价格数据。"
+    if s.target_mean is None or s.short_pct is None:
+        return "unknown", "缺少分析师平均目标价或做空比例。"
+    line = s.target_mean * (1 + f["above_target"])
+    above, quiet = x.price >= line, s.short_pct <= f["max_short"]
+    close = (
+        x.price >= 0.9 * line
+    )  # low short interest alone is normal for large companies: only near the target
+    state: State = "hit" if above and quiet else "near" if above or (close and quiet) else "ok"
+    gap = x.price / s.target_mean - 1
+    side = f"高 {gap:.0%}" if gap >= 0 else f"低 {-gap:.0%}"
+    margin = f"高出 {f['above_target']:.0%}" if f["above_target"] else "达到"
+    short_when = f"（截至 {s.short_date}）" if s.short_date else ""
+    return state, (
+        f"截至 {s.date}，股价 ${x.price:.2f}，{s.analysts} 位分析师平均目标价 ${s.target_mean:.2f}（股价{side}；"
+        f"红线：{margin}目标价）；做空占流通股 {s.short_pct:.1%}{short_when}（红线 {f['max_short']:.0%} 以下）。"
+    )
+
+
+def _estimate_cuts(f: dict, x: Inputs) -> tuple[State, str]:
+    s = x.sentiment
+    if s is None:
+        return "unknown", NO_SENTIMENT
+    if s.analysts is None or s.analysts < MIN_ANALYSTS:
+        return "unknown", f"跟踪的分析师不足 {MIN_ANALYSTS} 位，盈利预测修订没有代表性。"
+    if s.revisions_up is None or s.revisions_down is None:
+        return "unknown", "缺少盈利预测修订数据。"
+    up, down = s.revisions_up, s.revisions_down
+    state: State = "hit" if down >= 3 and down >= f["ratio"] * up else "near" if down > up else "ok"
+    return state, (
+        f"截至 {s.date}，近 30 天分析师对下一财年盈利预测上调 {up} 次、下调 {down} 次"
+        f"（红线：下调达到上调的 {f['ratio']:g} 倍且至少 3 次）。"
+    )
+
+
+def _yi(v: float) -> str:
+    return f"{v / 1e8:,.0f} 亿美元"
+
+
+def _stablecoin_supply(f: dict, x: Inputs) -> tuple[State, str]:
+    coin, floor, days = f["coin"], f["min"], f["days"]
+    series = x.supply.get(coin)
+    if series is None or series.empty:
+        return "unknown", f"尚未获取 {coin} 流通量数据：更新价格后会自动获取。"
+    latest, now = series.index[-1], float(series.iloc[-1])
+    window = series[series.index > latest - timedelta(days=days)]
+    full = series.index[0] <= latest - timedelta(days=days - 1)
+    below = bool((window < floor).all())
+    state: State = "hit" if below and full else "near" if now < 1.1 * floor else "ok"
+    msg = (
+        f"截至 {latest}，{coin} 流通量 {_yi(now)}，过去 {days} 天最低 {_yi(float(window.min()))}"
+        f"（红线：连续 {days} 天低于 {_yi(floor)}）。数据来自稳定币统计网站，与发行方公布的数字可能相差约 1%。"
+    )
+    age = (x.today - latest).days
+    if age > 7:
+        msg += f"数据已 {age} 天没有更新。"
+    return state, msg
+
+
 CHECKS = {
     "price_above_value": _price_above_value,
     "hot_momentum": _hot_momentum,
@@ -183,6 +257,9 @@ CHECKS = {
     "revenue_growth": _revenue_growth,
     "cash_runway": _cash_runway,
     "insider_selling": _insider_selling,
+    "crowd_optimism": _crowd_optimism,
+    "estimate_cuts": _estimate_cuts,
+    "stablecoin_supply": _stablecoin_supply,
 }
 
 

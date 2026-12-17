@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from vibetrader.models import Fact, InsiderTrade
+from vibetrader.models import Fact, InsiderTrade, Sentiment
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
 from vibetrader.redlines.params import LineStatus, RedLine
 from vibetrader.store.sqlite import INSIDER_COLUMNS
@@ -262,14 +262,6 @@ def test_summary_worst_icon_and_count():
     assert summary([]) == "—"
 
 
-def test_messages_are_chinese_sentences():  # last in the file: runs after the tests that fill MESSAGES
-    assert len(MESSAGES) > 20
-    for m in MESSAGES:
-        assert re.search(r"[一-鿿]", m), m
-        words = set(re.findall(r"[A-Za-z]{2,}", m)) - {"RSI", "SEC"}
-        assert not words, m
-
-
 def test_price_check_without_price_says_so_even_without_values():
     r = run("price_above_value", {"scenario": "bull"}, price=None, values=None)
     assert r.state == "unknown" and r.message == "没有价格数据。"
@@ -288,3 +280,100 @@ def test_insider_message_states_newest_filing_and_unpriced_sales():
     )
     assert f"最新申报 {d}" in r.message
     assert "1 笔卖出未注明价格，未计入" in r.message
+
+
+# --- crowd sentiment and stablecoin supply -------------------------------------------------------------------
+def senti(**kw):
+    base = {
+        "ticker": "X",
+        "date": date(2026, 12, 15),
+        "target_mean": 60.0,
+        "target_high": 90.0,
+        "target_low": 40.0,
+        "analysts": 12,
+        "short_pct": 0.05,
+        "short_date": date(2026, 11, 28),
+        "revisions_up": 3,
+        "revisions_down": 2,
+    }
+    base.update(kw)
+    return Sentiment(**base)
+
+
+CROWD = {"above_target": 0.0, "max_short": 0.02}
+
+
+def test_crowd_optimism_hit_near_ok():
+    r = run("crowd_optimism", CROWD, sentiment=senti(target_mean=48.0, short_pct=0.015))
+    assert r.state == "hit" and "截至 2026-12-15" in r.message and "12 位分析师" in r.message
+    assert run("crowd_optimism", CROWD, sentiment=senti(target_mean=48.0)).state == "near"
+    assert (
+        run("crowd_optimism", CROWD, sentiment=senti(target_mean=54.0, short_pct=0.01)).state == "near"
+    )  # 93%
+    assert (
+        run("crowd_optimism", CROWD, sentiment=senti(short_pct=0.01)).state == "ok"
+    )  # far below target: low short alone
+    assert run("crowd_optimism", CROWD, sentiment=senti()).state == "ok"
+
+
+def test_crowd_optimism_margin_above_target():
+    f = {"above_target": 0.1, "max_short": 0.02}
+    assert (
+        run("crowd_optimism", f, sentiment=senti(target_mean=48.0, short_pct=0.01)).state == "near"
+    )  # 50 < 52.8
+
+
+def test_crowd_optimism_unknown():
+    assert run("crowd_optimism", CROWD).state == "unknown"  # never fetched
+    assert run("crowd_optimism", CROWD, sentiment=senti(analysts=2)).state == "unknown"
+    assert run("crowd_optimism", CROWD, sentiment=senti(short_pct=None)).state == "unknown"
+
+
+def test_estimate_cuts():
+    f = {"ratio": 2.0}
+    assert run("estimate_cuts", f, sentiment=senti(revisions_up=4, revisions_down=20)).state == "hit"
+    assert (
+        run("estimate_cuts", f, sentiment=senti(revisions_up=0, revisions_down=2)).state == "near"
+    )  # < 3 cuts
+    assert run("estimate_cuts", f, sentiment=senti(revisions_up=3, revisions_down=4)).state == "near"
+    r = run("estimate_cuts", f, sentiment=senti())
+    assert r.state == "ok" and "上调 3 次、下调 2 次" in r.message
+    assert run("estimate_cuts", f, sentiment=senti(revisions_down=None)).state == "unknown"
+    assert run("estimate_cuts", f).state == "unknown"
+
+
+def usdc(values, end=date(2026, 12, 15)):
+    days = [end - timedelta(days=len(values) - 1 - i) for i in range(len(values))]
+    return {"USDC": pd.Series(values, index=days, dtype=float)}
+
+
+SUPPLY = {"coin": "USDC", "min": 60e9, "days": 90}
+
+
+def test_stablecoin_supply_hit_after_a_full_window_below():
+    r = run("stablecoin_supply", SUPPLY, supply=usdc([59e9] * 95))
+    assert r.state == "hit" and "截至 2026-12-15" in r.message and "相差约 1%" in r.message
+
+
+def test_stablecoin_supply_near_and_ok():
+    assert run("stablecoin_supply", SUPPLY, supply=usdc([70e9] * 80 + [59e9] * 15)).state == "near"
+    assert run("stablecoin_supply", SUPPLY, supply=usdc([65e9] * 95)).state == "near"  # within 10%
+    assert (
+        run("stablecoin_supply", SUPPLY, supply=usdc([59e9] * 30)).state == "near"
+    )  # history shorter than 90 days
+    r = run("stablecoin_supply", SUPPLY, supply=usdc([69e9] * 95))
+    assert r.state == "ok" and "690 亿美元" in r.message
+
+
+def test_stablecoin_supply_unknown_and_stale():
+    assert run("stablecoin_supply", SUPPLY).state == "unknown"
+    r = run("stablecoin_supply", SUPPLY, supply=usdc([69e9] * 95, end=date(2026, 11, 30)))
+    assert "已 16 天没有更新" in r.message
+
+
+def test_messages_are_chinese_sentences():  # last in the file: runs after the tests that fill MESSAGES
+    assert len(MESSAGES) > 20
+    for m in MESSAGES:
+        assert re.search(r"[一-鿿]", m), m
+        words = set(re.findall(r"[A-Za-z]{2,}", m)) - {"RSI", "SEC", "USDC"}
+        assert not words, m

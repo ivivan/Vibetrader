@@ -12,7 +12,7 @@ import yaml
 from vibetrader.valuation.params import SCENARIOS, _Loader, parse_number
 
 REQUIRED = object()
-# check type → field → (kind, default or REQUIRED); kind is float, int or "scenario"
+# check type → field → (kind, default or REQUIRED); kind is float, int, "scenario" or "text" (upper-cased)
 CHECK_TYPES: dict[str, dict[str, tuple[object, object]]] = {
     "price_above_value": {"scenario": ("scenario", REQUIRED)},
     "hot_momentum": {"rsi": (float, REQUIRED), "above_ma200": (float, REQUIRED)},
@@ -20,6 +20,9 @@ CHECK_TYPES: dict[str, dict[str, tuple[object, object]]] = {
     "revenue_growth": {"min": (float, REQUIRED), "quarters": (int, 2)},
     "cash_runway": {"min_years": (float, REQUIRED)},
     "insider_selling": {"min_usd": (float, REQUIRED), "days": (int, 90)},
+    "crowd_optimism": {"above_target": (float, 0.0), "max_short": (float, 0.02)},
+    "estimate_cuts": {"ratio": (float, 2.0)},
+    "stablecoin_supply": {"coin": ("text", REQUIRED), "min": (float, REQUIRED), "days": (int, 90)},
 }
 STATES = ("ok", "near", "hit")
 SECTIONS = {"overheat": "过热", "thesis_broken": "论文破裂"}
@@ -66,6 +69,20 @@ def list_redline_tickers(research_dir: Path | None) -> list[str]:
     return sorted(d.name.upper() for d in Path(research_dir).iterdir() if (d / "redlines.yaml").is_file())
 
 
+def redline_coins(research_dir: Path | None) -> list[str]:
+    """Stablecoins named by a `stablecoin_supply` line in any readable red-lines file, sorted."""
+    coins = set()
+    for tk in list_redline_tickers(research_dir):
+        try:
+            rf = load_redlines(redlines_path(Path(research_dir), tk))
+        except RedLinesError:
+            continue  # the stock's tab shows the error
+        for line in [*rf.overheat, *rf.thesis_broken]:
+            if line.check_type == "stablecoin_supply":
+                coins.add(line.fields["coin"])
+    return sorted(coins)
+
+
 class _Reader:
     def __init__(self, path: Path):
         self.path = path
@@ -87,6 +104,11 @@ class _Reader:
             raise self.fail(where, f"不是日期（YYYY-MM-DD）：{raw!r}") from None
 
     def value(self, kind: object, raw: object, where: str) -> float | int | str:
+        if kind == "text":
+            text = str(raw).strip().upper()
+            if not text:
+                raise self.fail(where, "不能为空")
+            return text
         if kind == "scenario":
             if str(raw) not in SCENARIOS:
                 raise self.fail(where, f"必须是以下之一：{'、'.join(SCENARIOS)}")

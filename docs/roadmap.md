@@ -38,7 +38,7 @@ The owner decided:
 | 6 | Risk board (风险): per-stock risk for single-stock option hedges, QQQ −5% account line, move-together groups on own parts | Done, merged (`2026-12-17-risk-board-design.md`); summary names the independent directions (groups + single stocks) |
 | — | Outside articles: originals kept locally in `data/articles/<T>/`, `research/<T>/sources.md` log, compare then propose | Done (skill section); used for NOK, CRCL, HOOD on 2026-12-17 |
 | — | Gross-profit valuation (`yield_gross_profit`) and the EV ≤ 0 warning; method rule: back out the remaining quarter from full-year guidance | Done, merged (`2026-12-17-gross-profit-basis-design.md`); CRCL moved to it |
-| 7 | News and sentiment sources for red lines the stored data can't check (policy, lawsuits, sentiment, breaking news) | Next: discussion |
+| 7 | News and sentiment sources for red lines the stored data can't check (policy, lawsuits, sentiment, breaking news) | Batch 1 done (crowd_optimism, estimate_cuts, stablecoin_supply; Yahoo + DefiLlama). Next: red-lines proposal adding them per stock; batch 2 (Federal Register, SEC full-text lead lists) needs its own design |
 
 ### Step 2: thesis and red lines (论文与红线)
 
