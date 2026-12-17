@@ -328,3 +328,19 @@ def test_share_history_under_two_years_after_jump_absent():
     covers = _quarterly_covers(2019, 2026, lambda y, m: 40 if y < 2025 else 400)  # SPAC-like jump
     f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
     assert "shares_outstanding_5y" not in f and "shares_history_break" in f
+
+
+def test_capex_falls_back_to_productive_assets_tag():
+    doc = _doc(
+        extra={
+            "PaymentsToAcquirePropertyPlantAndEquipment": [_rev("2016-01-01", "2016-12-31", 5, "10-K")],
+            "PaymentsToAcquireProductiveAssets": _year(90),  # e.g. Amazon since 2017
+        }
+    )
+    assert facts_by_item(parse_company_facts("X", doc))["capex_ttm"].value == 90
+
+
+def test_old_jump_outside_window_not_reported():
+    covers = [_cover("2005-02-28", 100, "old"), *_quarterly_covers(2019, 2026, lambda y, m: 1000 + y)]
+    f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
+    assert "shares_history_break" not in f and "shares_outstanding_5y" in f

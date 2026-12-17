@@ -327,6 +327,21 @@ def test_facts_due_when_income_items_missing(store):
     assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
 
 
+def test_facts_due_for_pre_revenue_company_without_income_items(store):
+    """A company with no revenue yet (e.g. OKLO) still refetches once for the quality-check items."""
+    from vibetrader.market.events import FakeEvents
+    from vibetrader.models import Fact
+    from vibetrader.update import run_facts_update
+
+    def f(item):
+        return Fact("OKLO", 1, item, 1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T")
+
+    run_facts_update(FakeEvents(facts={"OKLO": [f("shares_outstanding"), f("cash")]}), store, ["OKLO"], NOW)
+    new = FakeEvents(facts={"OKLO": [f("shares_outstanding"), f("cash"), f("net_income_ttm")]})
+    assert run_facts_update(new, store, ["OKLO"], NOW + timedelta(days=1)).results[0].ok
+    assert run_facts_update(new, store, ["OKLO"], NOW + timedelta(days=2)).results == []
+
+
 def _book(tmp_path, body):
     from vibetrader.ledger.holdings import read_holdings
 

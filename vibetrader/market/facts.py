@@ -36,7 +36,7 @@ REVENUE_TAGS = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax
 # statement's stock-pay amount is the same expense (within capitalised amounts).
 CASH_FLOW_TTM = {
     "operating_cash_flow_ttm": ["NetCashProvidedByUsedInOperatingActivities"],
-    "capex_ttm": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+    "capex_ttm": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
     "sbc_ttm": [
         "ShareBasedCompensation",
         "AdjustmentsToAdditionalPaidInCapitalShareBasedCompensationStockOptionsRequisiteServicePeriodRecognition",
@@ -221,12 +221,12 @@ def _shares_long_ago(doc: dict, ticker: str, cik: int) -> list[Fact]:
         if ratio >= SHARE_JUMP or ratio <= 1 / SHARE_JUMP:
             start = i
     tag = "dei:EntityCommonStockSharesOutstanding"
-    if start:
-        r, _ = covers[start]
+    latest_end = _day(covers[-1][0]["end"])
+    if start and (latest_end - _day(covers[start][0]["end"])).days <= FIVE_YEARS_MAX_DAYS:
+        r, _ = covers[start]  # a jump older than the window does not touch the comparison
         out.append(
             _fact(ticker, cik, "shares_history_break", covers[start][1] / covers[start - 1][1], r, tag)
         )
-    latest_end = _day(covers[-1][0]["end"])
     usable = [(r, v) for r, v in covers[start:] if (latest_end - _day(r["end"])).days <= FIVE_YEARS_MAX_DAYS]
     if usable and (latest_end - _day(usable[0][0]["end"])).days >= FIVE_YEARS_MIN_DAYS:
         r, v = usable[0]

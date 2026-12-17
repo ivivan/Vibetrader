@@ -48,13 +48,15 @@ def _gross_margin(f: dict[str, Fact]) -> Measure:
     rev = f.get("revenue_ttm")
     if rev is None or rev.value <= 0:
         return _unknown(label, std, say, "缺少最近 12 个月的收入。")
-    if "gross_profit_ttm" in f:
-        parts, gross = [rev, f["gross_profit_ttm"]], f["gross_profit_ttm"].value
-    elif "cost_of_revenue_ttm" in f:
-        parts, gross = [rev, f["cost_of_revenue_ttm"]], rev.value - f["cost_of_revenue_ttm"].value
-    else:
+    gp, cost = f.get("gross_profit_ttm"), f.get("cost_of_revenue_ttm")
+    if gp is None and cost is None:
         return _unknown(label, std, say, "公司没有报告毛利或营业成本（银行、券商和部分平台公司常见）。")
-    if not _same_period(*parts):
+    # a company can stop tagging one of the two (Amazon's gross profit ends in 2009): use the one that is current
+    if gp is not None and _same_period(rev, gp):
+        gross = gp.value
+    elif cost is not None and _same_period(rev, cost):
+        gross = rev.value - cost.value
+    else:
         return _unknown(label, std, say, MISMATCH)
     x = gross / rev.value
     return Measure(label, _grade(x, 0.40, 0.20), f"{x:.0%}", std, say)

@@ -13,7 +13,7 @@ from ui.common import (
     require_data,
 )
 from vibetrader import charts
-from vibetrader.services import RED_LINE_ICONS
+from vibetrader.services import QUALITY_ICONS, RED_LINE_ICONS
 
 SCENARIO = {"bear": "熊市", "base": "基准", "bull": "牛市"}
 NO_FILE = "还没有估值文件。需要时让 Claude 用 scenario-valuation 技能建立。"
@@ -282,7 +282,39 @@ def redlines_tab(t: str) -> None:
     st.markdown("\n".join(f"{i}. {w}" for i, w in enumerate(v.watch, 1)) or "—")
 
 
-tabs = st.tabs(["概况", "估值", "检验", "消息与财报", "论文与红线"])
+def quality_tab(t: str) -> None:
+    q = guard(lambda: svc.quality(t))
+    if q.reason:
+        st.info(q.reason)
+        return
+    st.caption(
+        f"截至 {q.as_of} 的 {q.form}。只作参考，不改变估值和红线。🟢 好　🟡 一般　🔴 差　⚪ 不适用或没有数据"
+    )
+    rows = [
+        {
+            "状态": QUALITY_ICONS[m.state],
+            "指标": m.label,
+            "数值": m.value,
+            "标准": m.standard,
+            "说明": m.note,
+        }
+        for m in q.measures
+    ]
+    st.dataframe(
+        rows,
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "状态": st.column_config.TextColumn("状态", width="small"),
+            "指标": st.column_config.TextColumn("指标", width="small"),
+            "数值": st.column_config.TextColumn("数值", width="small"),
+            "标准": st.column_config.TextColumn("标准", width="small"),
+            "说明": st.column_config.TextColumn("说明", width="large"),
+        },
+    )
+
+
+tabs = st.tabs(["概况", "估值", "检验", "消息与财报", "论文与红线", "质量体检"])
 with tabs[0]:
     summary_tab(ticker)
 with tabs[1]:
@@ -293,3 +325,5 @@ with tabs[3]:
     news_tab(ticker)
 with tabs[4]:
     redlines_tab(ticker)
+with tabs[5]:
+    quality_tab(ticker)

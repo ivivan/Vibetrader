@@ -31,8 +31,8 @@ The owner decided:
 | 1 | Stock-centred UI: 总览 + 个股 with tabs | Done, merged (`2026-12-16-stock-centred-ui-design.md`) |
 | — | holdings.csv instead of a trade log; 按行业 allocation; daily account snapshots | Done, merged (`2026-12-16-holdings-snapshot-design.md`) |
 | — | 每日复盘 day picker starts at the holdings file's newest date | Done, merged |
-| 2 | Thesis and red lines (论文与红线) | Built on branch `feat/redlines` (`2026-12-16-redlines-design.md`); next: Claude drafts red lines per stock, then valuations for NTDOY, UUUU, OKLO, QBTS, ORCL; then discuss lines the data cannot check |
-| 3 | Quality check (质量体检) | Later |
+| 2 | Thesis and red lines (论文与红线) | Done, merged (`2026-12-16-redlines-design.md`); red lines for all 13 stocks, valuations for NTDOY, UUUU, OKLO, QBTS, ORCL |
+| 3 | Quality check (质量体检) | Built on branch `feat/quality-check` (`2026-12-17-quality-check-design.md`) |
 | 4 | Small checks and move attribution | Later |
 
 ### Step 2: thesis and red lines (论文与红线)

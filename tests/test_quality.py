@@ -155,3 +155,9 @@ def test_messages_are_chinese():
     for f in cases:
         for x in measures(f):
             assert re.search(r"[一-鿿]", x.note), x.note
+
+
+def test_gross_margin_uses_cost_when_gross_profit_is_stale():
+    stale = F("gross_profit_ttm", 5, date(2009, 12, 31))  # e.g. Amazon stopped tagging gross profit
+    x = m(with_(healthy(), gross_profit_ttm=stale, cost_of_revenue_ttm=600), "毛利率")
+    assert (x.state, x.value) == ("ok", "40%")
