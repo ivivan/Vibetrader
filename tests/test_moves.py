@@ -150,8 +150,10 @@ def _m(change: float, market: float | None, beta: float, led: bool | None) -> Da
 def test_describe_texts():
     assert (
         describe(_m(-0.082, -0.01, 1.0, False), ["盘后发布财报"])
-        == "-8.2%（大盘 -1.0%）：个股原因为主 — 盘后发布财报"
+        == "-8.2%（大盘 -1.0%）：个股原因为主（个股部分约 -7.2%） — 盘后发布财报"
     )
+    lagging = describe(_m(0.052, 0.07, 2.0, False), [])  # up, but far less than the market implied
+    assert "个股部分约 -8.8%" in lagging
     led = describe(_m(-0.041, -0.035, 1.2, True), [])
     assert "主要跟随大盘" in led and "平时约 1.2 倍" in led and NOT_FOUND not in led
     assert describe(_m(0.11, 0.003, 1.0, False), []).endswith(NOT_FOUND)
@@ -172,3 +174,13 @@ def test_timezone_aware_earnings_use_new_york_time():
 
     utc = datetime(2026, 12, 15, 21, 5, tzinfo=ZoneInfo("UTC"))  # 16:05 in New York: after the close
     assert move_causes(PREV, DAY, earn(utc), EMPTY_FIL, None) == ["盘后发布财报"]
+
+
+def test_own_part_past_threshold_is_sharp_even_when_raw_change_is_not():
+    # a stock with a wide daily range (≈ 10%, so 1.5 × ATR ≈ 15%) whose own moves are usually tiny falls 6% on a
+    # day the market rises 2%: its own part (≈ −10%) is far outside its usual own wobble
+    r = _wave(100)
+    stock = bars("X", path([2 * x for x in r] + [-0.06]), spread=0.05)
+    p = pd.concat([stock, bars("QQQ", path([*r, 0.02]))])
+    m = day_move(p, "X", last_day(p))
+    assert m.sharp is True and m.market_led is False

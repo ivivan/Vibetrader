@@ -59,6 +59,11 @@ today's 今日 column).
 
 **Sharp:** |day change| ≥ max(3%, 1.5 × the stock's ATR% on the previous day). ATR% = 14-day ATR ÷ close, already
 computed in `analysis/technicals.py`. When ATR% is not available yet, 3% alone.
+After the final review (designer's call): a day is also sharp when the stock's **own part** (below) reaches the
+same threshold, so a volatile stock falling 6% on a +2% market day (own part ≈ −10%) is flagged. Checked on real
+data, the intraday-range yardstick was still too wide for that case (RKLB 12-16), so the own part is measured against
+its own yardstick: sharp also when |own part| ≥ max(3%, 2 × the std of the stock's own part over the last 60 days).
+个股原因为主 lines show the own part, e.g. `（个股部分约 −8.7%）`, so "up 5% on a +7% day" reads clearly.
 
 **Market sensitivity (beta):** slope of the stock's daily returns on QQQ's daily returns over the last 250 market
 days before D (at least 60 days; otherwise beta = 1). Plain words in the UI: "平时大约是大盘涨跌的 N 倍".

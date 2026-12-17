@@ -22,6 +22,8 @@ SHARP_ATR = 1.5  # … and at least 1.5 × the stock's usual daily range (ATR%)
 BETA_DAYS = 250
 BETA_MIN = 60
 BENCHMARK = "QQQ"
+OWN_DAYS = 60  # the stock's usual own (non-market) wobble: std of its own part over the last 60 days …
+OWN_SD = 2.0  # … and an own part past 2 × that wobble (and past 3%) is sharp too
 NOT_FOUND = "没有找到公司公告，可能是新闻或行业消息"
 _OPEN, _CLOSE = time(9, 30), time(16, 0)
 _NEW_YORK = ZoneInfo("America/New_York")
@@ -60,16 +62,17 @@ def _closes(prices: pd.DataFrame, ticker: str) -> pd.Series:
     return pd.Series(rows["close"].astype(float).to_numpy(), index=list(rows["date"]))
 
 
-def _beta(stock: pd.Series, market: pd.Series, prev: date) -> float:
+def _beta(stock: pd.Series, market: pd.Series, prev: date) -> tuple[float, float]:
+    """(beta, std of the own part over the last OWN_DAYS); (1.0, NaN) with too little history."""
     joined = pd.concat([stock[stock.index <= prev], market[market.index <= prev]], axis=1, join="inner")
     returns = joined.pct_change().dropna().tail(BETA_DAYS)
     if len(returns) < BETA_MIN:
-        return 1.0
+        return 1.0, math.nan
     s, m = returns.iloc[:, 0], returns.iloc[:, 1]
     var = float(((m - m.mean()) ** 2).mean())
-    if var <= 0:
-        return 1.0
-    return float(((s - s.mean()) * (m - m.mean())).mean()) / var
+    beta = 1.0 if var <= 0 else float(((s - s.mean()) * (m - m.mean())).mean()) / var
+    own = (s - beta * m).tail(OWN_DAYS)
+    return beta, float(own.std(ddof=0))
 
 
 def _atr_pct(prices: pd.DataFrame, ticker: str, prev: date) -> float:
@@ -92,12 +95,16 @@ def day_move(prices: pd.DataFrame, ticker: str, day: date) -> DayMove | None:
     change = stock[day] / earlier.iloc[-1] - 1
     qqq = _closes(prices, BENCHMARK)
     market = qqq[day] / qqq[prev] - 1 if day in qqq.index and prev in qqq.index else None
-    beta = _beta(stock, qqq, prev)
+    beta, own_sd = _beta(stock, qqq, prev)
     atr = _atr_pct(prices, ticker, prev)
     threshold = SHARP_MIN if math.isnan(atr) else max(SHARP_MIN, SHARP_ATR * atr)
-    sharp = abs(change) >= threshold - 1e-12
     market = None if market is None else float(market)
-    led = None if market is None else bool(abs(change - beta * market) < abs(change) / 2)
+    own = None if market is None else change - beta * market
+    # sharp: the raw move past the stock's usual range, or its own part past twice its usual own wobble (a volatile
+    # stock falling 6% on a +2% market day has an own part of about −10%)
+    own_threshold = threshold if math.isnan(own_sd) else max(SHARP_MIN, OWN_SD * own_sd)
+    sharp = abs(change) >= threshold - 1e-12 or (own is not None and abs(own) >= own_threshold - 1e-12)
+    led = None if own is None else bool(abs(own) < abs(change) / 2)
     return DayMove(ticker, day, prev, float(change), market, float(beta), bool(sharp), led)
 
 
@@ -170,7 +177,8 @@ def describe(m: DayMove, causes: list[str]) -> str:
     elif m.market_led:
         head = f"{m.change:+.1%}（大盘 {m.market:+.1%}，平时约 {m.beta:.1f} 倍）：主要跟随大盘"
     else:
-        head = f"{m.change:+.1%}（大盘 {m.market:+.1%}）：个股原因为主"
+        own = m.change - m.beta * m.market  # e.g. up 5% on a +7% day for a stock that usually moves 2×: −9%
+        head = f"{m.change:+.1%}（大盘 {m.market:+.1%}）：个股原因为主（个股部分约 {own:+.1%}）"
     if causes:
         return f"{head} — {'；'.join(causes)}"
     return head if m.market_led else f"{head} — {NOT_FOUND}"
