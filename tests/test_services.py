@@ -958,7 +958,7 @@ def _noisy(base: float, seed: int) -> pd.DataFrame:
 
 
 def _risk_svc(tmp_path):
-    bars = {**BARS, "AAPL": _noisy(100, 1), "MSFT": _noisy(200, 2), "QQQ": _noisy(300, 3)}
+    bars = {**BARS, "AAPL": _noisy(100, 3), "MSFT": _noisy(200, 2), "QQQ": _noisy(300, 3)}  # AAPL follows QQQ
     return make(tmp_path, provider=FakeProvider(bars))
 
 
@@ -985,3 +985,13 @@ def test_risk_missing_price(tmp_path):
 def test_risk_no_holdings(tmp_path):
     v = make(tmp_path, holdings=["CASH,100,,现金,broker-a,,"]).risk()
     assert v.table.empty and v.notes == ["没有持仓"]
+
+
+def test_risk_summary_when_account_would_gain(tmp_path):
+    # an inverse fund: moves against QQQ, so a QQQ fall is a gain
+    q = _noisy(300, 3)
+    inverse = q.assign(**{c: 600 - q[c] for c in ("open", "high", "low", "close")})
+    bars = {**BARS, "QQQ": q, "SQQQ": inverse}
+    svc = make(tmp_path, holdings=["SQQQ,100,10,对冲,broker-a,2026-01-02,"], provider=FakeProvider(bars))
+    first = svc.risk().summary[0]
+    assert first.startswith("QQQ 跌 5% → 账户约 +$") and "−" not in first.split("→")[1]

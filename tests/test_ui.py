@@ -440,3 +440,10 @@ def test_risk_page_shows_table(populated):
 
 def test_navigation_has_risk_page():
     assert 'title="风险"' in (UI / "streamlit_app.py").read_text(encoding="utf-8")
+
+
+def test_risk_page_before_first_update_says_no_prices(tmp_path, monkeypatch):
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD, update=False)))
+    at = AppTest.from_file(str(UI / "views" / "risk.py")).run(timeout=30)
+    assert not at.exception
+    assert [i.value for i in at.info] == ["还没有价格数据。打开「数据状态」页，点击「更新价格」。"]

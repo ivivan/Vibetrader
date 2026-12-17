@@ -108,3 +108,14 @@ def test_groups_pair_needs_shared_days():
     y = z.iloc[230:] * 1.0  # only the last 70 returns: beta measurable
     groups, short, count = own_groups({"X": x, "Y": y, "Z": z}, market)
     assert short == [] and [g for g, _ in groups] == [["X", "Y", "Z"]] and count == 1  # linked through Z only
+
+
+def test_earnings_reaction_counts_each_day_once():
+    s = _series(np.zeros(30))
+    days = list(s.index)
+    s.loc[days[10] :] *= 1.10
+    twice = [
+        datetime.combine(days[9], time(16, 5)),
+        datetime.combine(days[9], time(17, 0)),
+    ]  # same report, two times
+    assert earnings_reaction(s, twice, days[-1]) == (pytest.approx(0.10), 1)

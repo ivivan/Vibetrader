@@ -72,7 +72,7 @@ def earnings_reaction(closes: pd.Series, whens: list[datetime], last_day: date) 
         if days[i] > last_day:
             continue
         moves.append((days[i], abs(float(closes.iloc[i] / closes.iloc[i - 1] - 1))))
-    recent = sorted(moves)[-EARNINGS_N:]
+    recent = sorted(set(moves))[-EARNINGS_N:]  # one report stored at two times is one reaction day
     if not recent:
         return _NAN, 0
     return sum(x for _, x in recent) / len(recent), len(recent)

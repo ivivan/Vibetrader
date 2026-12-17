@@ -2,10 +2,11 @@
 
 import streamlit as st
 
-from ui.common import get_service, guard
+from ui.common import get_service, guard, require_data
 
 svc = get_service()
 st.title("风险")
+require_data(svc)
 v = guard(lambda: svc.risk())
 
 if v.table.empty:

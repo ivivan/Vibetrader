@@ -808,7 +808,8 @@ class Service:
         else:
             betas = table["beta"].fillna(1.0)
             loss = float((table["market_value"] * betas).sum() * 0.05)
-            first = f"QQQ 跌 5% → 账户约 −${loss:,.0f}（−{loss / total:.1%}）"
+            sign = "−" if loss >= 0 else "+"  # an inverse fund can make a QQQ fall a gain
+            first = f"QQQ 跌 5% → 账户约 {sign}${abs(loss):,.0f}（{sign}{abs(loss) / total:.1%}）"
             unmeasured = int(table["beta"].isna().sum())
             if unmeasured:
                 first += f"（{unmeasured} 只股票上市不久，按与大盘同幅度估算）"
