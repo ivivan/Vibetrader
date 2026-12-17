@@ -135,7 +135,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   `docs/superpowers/specs/2026-12-17-risk-board-design.md`): for single-stock hedging. Per held stock: 平时一天 (std of
   the last 60 returns), 一个月常见范围 (× √21, also in $), next earnings, 过去财报后一天 (mean |move| on the reaction day of
   the last 8 earnings with a known time), 个股自身占比 (1 − R² vs QQQ) and beta (250 days, ≥ 60). Summary: QQQ −5% →
-  account $ and %; groups = own parts (return − beta × QQQ) correlated ≥ 0.5 over 120 days (≥ 60 shared), connected.
+  account $ and %; groups = own parts (return − beta × QQQ) correlated ≥ 0.5 over 120 days (≥ 60 shared), connected;
+  each row shows its group as colour + number (组别, e.g. 🔵 第 1 组; 单独 when alone). Every column has a help tooltip.
   No verdicts, no option prices, no diversify wording; too little history → —.
 - **Holding review (持仓复核)** (`analysis/review.py`, design `docs/superpowers/specs/2026-12-17-holding-review-design.md`):
   fixed rules borrowed from the ai-berkshire masters' checklist, no AI role play. Per valued stock: a red line crossed →
