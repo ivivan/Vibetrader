@@ -127,7 +127,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   capex and stock-based pay) with form, filing and tag.
   Fallback tags: the newest period wins, the preferred tag on a tie. Revenue prefers `Revenues` (the total) over contract revenue, which
   leaves out e.g. a stablecoin issuer's reserve interest. Fetched for every known ticker (held, valued,
-  red-lined, watched), after filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, or 30 days old). Facts are
+  red-lined, watched), after filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, 30 days old, or
+  stored by an older parser: raise `facts.FACTS_VERSION` when adding items so every store refetches once). Facts are
   shown beside the valuation and feed the engine's reality check (`evaluate(..., facts=)`: yearly revenue
   growth needed, share-count change vs today; warning above 40%/yr). Facts never edit the YAML.
 - The owner is not a finance expert: no new settings or required inputs; plain-language labels on facts/checks.
