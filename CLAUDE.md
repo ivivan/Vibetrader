@@ -125,7 +125,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   sentences with SEC filing links (`Service.move_detail` on 概况 for the latest day, 最近的异动 in 消息与财报). Flip test: multiples ±20%, `discount_rate` ±2 points →
   weighted-value range vs price, one line in 检验; never changes the valuation.
 - **Quality check (质量体检)** (`analysis/quality.py`, design `docs/superpowers/specs/2026-12-17-quality-check-design.md`):
-  six measures from SEC facts (毛利率, 自由现金流率, 利润含金量, 利息覆盖, 5 年股本变化, 收入增长), fixed standards,
+  eight measures from SEC facts (毛利率, 自由现金流率, 利润含金量, 利息覆盖, 5 年股本变化, 收入增长,
+  净资产收益率 (12 months, not a 5-year average), 有息负债/利润 (years of profit)), fixed standards,
   🟢🟡🔴; ⚪ for missing data, mismatched periods, or profit measures on a loss-maker. Reference only: never changes a
   valuation or red line. `Service.quality()` → 个股 tab 质量体检; 总览 column 质量 (`quality_summary`, e.g. `🟡 3/5`).
   Cover-page share counts aren't split-adjusted: after a ×1.8 jump between two covers (split, reverse split, SPAC

@@ -790,7 +790,7 @@ def test_quality_from_stored_facts(tmp_path):
     svc = make_research(tmp_path)
     svc.store.replace_facts("MSFT", _healthy_facts("MSFT"))
     q = svc.quality("msft")
-    assert q.reason is None and len(q.measures) == 6
+    assert q.reason is None and len(q.measures) == 8
     assert (q.as_of, q.form) == (date(2025, 12, 31), "10-Q")
 
 

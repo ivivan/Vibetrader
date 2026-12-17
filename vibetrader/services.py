@@ -759,7 +759,7 @@ class Service:
 
     # --- quality check ----------------------------------------------------------------------------------------
     def quality(self, ticker: str) -> QualityView:
-        """The six fundamentals measures from stored SEC facts, or why there are none. Reference only."""
+        """The eight fundamentals measures from stored SEC facts, or why there are none. Reference only."""
         tk = ticker.upper()
         facts = facts_by_item(self.store.get_facts(tk))
         if not facts:

@@ -37,6 +37,7 @@ def healthy() -> dict[str, Fact]:
         F("operating_income_ttm", 180),
         F("interest_expense_ttm", 10),
         F("debt", 100),
+        F("stockholders_equity", 1000),
         F("shares_outstanding", 105, date(2026, 10, 31)),
         F("shares_outstanding_5y", 100, date(2021, 10, 31)),
     ]
@@ -69,9 +70,11 @@ def test_all_green():
         "利息覆盖",
         "5 年股本变化",
         "收入增长",
+        "净资产收益率（近 12 个月）",
+        "有息负债/利润",
     ]
-    assert [x.state for x in ms] == ["ok"] * 6
-    assert quality_summary(ms) == "🟢 6/6"
+    assert [x.state for x in ms] == ["ok"] * 8
+    assert quality_summary(ms) == "🟢 8/8"
 
 
 def test_gross_margin_bands():
@@ -188,3 +191,33 @@ def test_revenue_growth_needs_consecutive_quarters():
         f[f"revenue_q{i}"] = replace(_q(i + 1, 200), item=f"revenue_q{i}")
     x = m(f, "收入增长")
     assert x.state == "unknown" and "数据期间不一致" in x.note
+
+
+ROE, DEBT_YEARS = "净资产收益率（近 12 个月）", "有息负债/利润"
+
+
+def test_roe_grades():
+    assert m(healthy(), ROE).state == "ok"  # 15%
+    assert m(with_(healthy(), net_income_ttm=100), ROE).state == "near"  # 10%
+    assert m(with_(healthy(), net_income_ttm=40), ROE).state == "hit"  # 4%
+
+
+def test_roe_loss_or_negative_equity_na():
+    assert m(with_(healthy(), net_income_ttm=-5), ROE).state == "na"
+    assert m(with_(healthy(), stockholders_equity=-10), ROE).state == "na"
+    assert m(with_(healthy(), stockholders_equity=None), ROE).state == "unknown"
+    old = with_(healthy(), stockholders_equity=F("stockholders_equity", 1000, date(2025, 12, 31)))
+    assert m(old, ROE).state == "unknown"
+
+
+def test_debt_years_grades():
+    assert m(healthy(), DEBT_YEARS).state == "ok"  # 0.7 years
+    assert m(with_(healthy(), debt=600), DEBT_YEARS).state == "near"  # 4 years
+    assert m(with_(healthy(), debt=900), DEBT_YEARS).state == "hit"  # 6 years
+
+
+def test_debt_years_loss_first_then_no_debt():
+    assert m(with_(healthy(), net_income_ttm=-5, debt=0), DEBT_YEARS).state == "na"
+    none = m(with_(healthy(), debt=0), DEBT_YEARS)
+    assert none.state == "ok" and "没有有息负债" in none.note
+    assert m(with_(healthy(), debt=None), DEBT_YEARS).state == "unknown"

@@ -1,4 +1,4 @@
-"""Quality check (质量体检): six fundamentals measures from SEC facts, each green / yellow / red.
+"""Quality check (质量体检): eight fundamentals measures from SEC facts, each green / yellow / red.
 
 Pure functions over a facts dict (`market.facts.facts_by_item`). Missing data is "unknown" with the reason, never
 green; profit-based measures on a loss-making company are "na" (不适用). Reference only: nothing here changes a
@@ -137,9 +137,52 @@ def _revenue_growth(f: dict[str, Fact]) -> Measure:
     return Measure(label, _grade(x, 0.20, 0.0), f"{x:+.0%}", std, say)
 
 
+def _roe(f: dict[str, Fact]) -> Measure:
+    label, std = "净资产收益率（近 12 个月）", "≥ 15%"
+    say = "每 100 元股东的钱一年赚多少；巴菲特和段永平看重长期在 15% 以上。只看最近 12 个月，不是 5 年平均。"
+    ni, eq = f.get("net_income_ttm"), f.get("stockholders_equity")
+    if ni is None or eq is None:
+        return _unknown(label, std, say, "缺少净利润或净资产。")
+    if ni.value <= 0:
+        return Measure(label, "na", LOSS, std, f"{say}公司还在亏损，这一项不适用。")
+    if eq.value <= 0:
+        return Measure(label, "na", "净资产为负", std, f"{say}净资产为负，这一项不适用。")
+    if not _same_period(ni, eq):
+        return _unknown(label, std, say, MISMATCH)
+    x = ni.value / eq.value
+    return Measure(label, _grade(x, 0.15, 0.05), f"{x:.0%}", std, say)
+
+
+def _debt_years(f: dict[str, Fact]) -> Measure:
+    label, std, say = "有息负债/利润", "≤ 3 年", "按现在的利润，几年能还清有息负债；越短越安全。"
+    ni = f.get("net_income_ttm")
+    if ni is None:
+        return _unknown(label, std, say, "缺少净利润。")
+    if ni.value <= 0:
+        return Measure(label, "na", LOSS, std, f"{say}公司还在亏损，这一项不适用。")
+    debt = f.get("debt")
+    if debt is None:  # "not found" can mean a tag we do not read: never green
+        return _unknown(label, std, say, "没有找到借款数据。")
+    if debt.value <= 0:
+        return Measure(label, "ok", "无借款", std, f"{say}没有有息负债。")
+    if not _same_period(ni, debt):
+        return _unknown(label, std, say, MISMATCH)
+    x = debt.value / ni.value
+    return Measure(label, _grade(x, 3.0, 5.0, False), f"{x:.1f} 年", std, say)
+
+
 def measures(facts: dict[str, Fact]) -> list[Measure]:
-    """The six measures, always in the same order."""
-    checks = (_gross_margin, _fcf_margin, _cash_conversion, _interest_cover, _share_change, _revenue_growth)
+    """The eight measures, always in the same order."""
+    checks = (
+        _gross_margin,
+        _fcf_margin,
+        _cash_conversion,
+        _interest_cover,
+        _share_change,
+        _revenue_growth,
+        _roe,
+        _debt_years,
+    )
     return [c(facts) for c in checks]
 
 
