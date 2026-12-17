@@ -181,6 +181,8 @@ def _facts_due(store: PriceStore, ticker: str, now: datetime) -> bool:
         return True  # fetched before the cash-flow items existed
     if "revenue_quarter" in items and "revenue_q1" not in items:
         return True  # fetched before the quarterly history (red lines) existed
+    if "revenue_ttm" in items and not items & {"gross_profit_ttm", "operating_income_ttm", "net_income_ttm"}:
+        return True  # fetched before the quality-check items existed
     filings = store.get_filings([ticker])
     periodic = filings[filings["form"].isin(PERIODIC_FORMS)] if not filings.empty else filings
     return not periodic.empty and max(periodic["filed"]) >= last.date()

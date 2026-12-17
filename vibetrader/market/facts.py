@@ -42,6 +42,14 @@ CASH_FLOW_TTM = {
         "AdjustmentsToAdditionalPaidInCapitalShareBasedCompensationStockOptionsRequisiteServicePeriodRecognition",
     ],
 }
+# 12-month income items (for the quality check); fallback tags as for revenue
+INCOME_TTM = {
+    "gross_profit_ttm": ["GrossProfit"],
+    "cost_of_revenue_ttm": ["CostOfRevenue", "CostOfGoodsAndServicesSold"],
+    "operating_income_ttm": ["OperatingIncomeLoss"],
+    "net_income_ttm": ["NetIncomeLoss"],
+    "interest_expense_ttm": ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"],
+}
 QUARTER_DAYS = range(80, 101)
 YEAR_DAYS = range(350, 381)
 
@@ -186,6 +194,46 @@ def _prior_shares(doc: dict, ticker: str, cik: int) -> Fact | None:
     )
 
 
+FIVE_YEARS_MAX_DAYS = 2009  # about 5.5 years: the oldest cover page compared with the latest
+FIVE_YEARS_MIN_DAYS = 730  # under two years of comparable history: no five-year share change
+SHARE_JUMP = 1.8  # a cover-to-cover change this large is a split, a reverse split or a SPAC listing
+
+
+def _shares_long_ago(doc: dict, ticker: str, cik: int) -> list[Fact]:
+    """Cover-page share count about five years before the latest one (the quality check's share change).
+
+    Cover counts are not split-adjusted, and a SPAC listing starts with the shell's much smaller count: after a
+    jump of ×1.8 (or ÷1.8) between two consecutive covers the history restarts, and a shares_history_break fact
+    records the ratio and the first cover after it."""
+    rows = doc.get("facts", {}).get("dei", {}).get("EntityCommonStockSharesOutstanding", {})
+    rows = [r for r in rows.get("units", {}).get("shares", []) if r.get("form") in FORMS and r.get("val")]
+    if not rows:
+        return []
+    latest_per_end: dict[str, dict] = {}
+    for r in rows:
+        if r["end"] not in latest_per_end or r.get("filed", "") > latest_per_end[r["end"]].get("filed", ""):
+            latest_per_end[r["end"]] = r
+    covers = [(r, _cover_total(rows, r)) for _, r in sorted(latest_per_end.items())]
+    out: list[Fact] = []
+    start = 0
+    for i in range(1, len(covers)):
+        ratio = covers[i][1] / covers[i - 1][1]
+        if ratio >= SHARE_JUMP or ratio <= 1 / SHARE_JUMP:
+            start = i
+    tag = "dei:EntityCommonStockSharesOutstanding"
+    if start:
+        r, _ = covers[start]
+        out.append(
+            _fact(ticker, cik, "shares_history_break", covers[start][1] / covers[start - 1][1], r, tag)
+        )
+    latest_end = _day(covers[-1][0]["end"])
+    usable = [(r, v) for r, v in covers[start:] if (latest_end - _day(r["end"])).days <= FIVE_YEARS_MAX_DAYS]
+    if usable and (latest_end - _day(usable[0][0]["end"])).days >= FIVE_YEARS_MIN_DAYS:
+        r, v = usable[0]
+        out.append(_fact(ticker, cik, "shares_outstanding_5y", v, r, tag))
+    return out
+
+
 def _quarter_history(doc: dict, ticker: str, cik: int, tag: str) -> list[Fact]:
     """The latest fiscal quarters' revenue, newest first (revenue_q1 …). A fourth quarter is usually reported only
     inside the annual report: derived as the year minus the first nine months."""
@@ -233,6 +281,8 @@ def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
         found += _quarter_history(doc, ticker, cik, quarter.tag)
     found.append(_newest(_ttm(doc, ticker, cik, t) for t in REVENUE_TAGS))
     found += [_newest(_ttm(doc, ticker, cik, t, item) for t in tags) for item, tags in CASH_FLOW_TTM.items()]
+    found += [_newest(_ttm(doc, ticker, cik, t, item) for t in tags) for item, tags in INCOME_TTM.items()]
+    found += _shares_long_ago(doc, ticker, cik)
     return [f for f in found if f is not None]
 
 
