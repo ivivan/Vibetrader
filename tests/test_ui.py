@@ -417,3 +417,15 @@ def test_checks_tab_shows_flip_test(populated):
     at = _stock("RKLB")
     assert not at.exception, at.exception
     assert any(h.value == "翻转测试" for h in at.subheader)
+
+
+def test_overview_shows_review_column(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert "review" in at.dataframe[0].value.columns
+
+
+def test_summary_tab_shows_review_line(populated):
+    at = _stock("RKLB")  # valued in the fixture
+    assert not at.exception, at.exception
+    assert any(m.value.startswith("**建议：**") for m in at.markdown)

@@ -131,6 +131,13 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   valuation or red line. `Service.quality()` → 个股 tab 质量体检; 总览 column 质量 (`quality_summary`, e.g. `🟡 3/5`).
   Cover-page share counts aren't split-adjusted: after a ×1.8 jump between two covers (split, reverse split, SPAC
   listing) the share history restarts (`shares_history_break`); under 2 years left → no five-year share change.
+- **Holding review (持仓复核)** (`analysis/review.py`, design `docs/superpowers/specs/2026-12-17-holding-review-design.md`):
+  fixed rules borrowed from the ai-berkshire masters' checklist, no AI role play. Per valued stock: a red line crossed →
+  考虑减仓; valuation unusable (no/bad file, no price, no band, engine error) → —; otherwise the stock's own price band
+  (基准区间 or lower → 可以加仓, 需验证 → 继续持有, 牛市定价 or higher → 考虑减仓), with red lines that can't be checked
+  capping 可以加仓 at 继续持有. Watched stocks read 可以买入 / 继续观察 / 暂不买入. Position size never counts.
+  `Service.review()` → 总览 column 建议 and the 建议 line on 概况; reasons only (quality, near red lines, 异动, buy reason)
+  never decide.
 - **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
   short-term investments, debt, minority interest, quarterly and 12-month revenue, 12-month operating cash flow,
   capex and stock-based pay) with form, filing and tag.

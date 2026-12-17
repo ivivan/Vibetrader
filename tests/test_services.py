@@ -894,3 +894,55 @@ def test_recent_moves_lists_sharp_days_newest_first(tmp_path):
 def test_valuation_view_has_flip_line(tmp_path):
     view = make_research(tmp_path).valuation("NVDA")
     assert "倍数上下浮动 20%" in view.flip
+
+
+# --- holding review ---------------------------------------------------------------------------------------------
+BULL_ONLY = (
+    "ticker: NVDA\noverheat:\n  - text: 高于牛市\n    check: {type: price_above_value, scenario: bull}\n"
+)
+
+
+def test_review_held_band_verdict(tmp_path):
+    svc = make_research(tmp_path)
+    (tmp_path / "holdings.csv").write_text(
+        HEADER + "\n".join([*HOLDINGS, "NVDA,1,50,科技,broker-a,2026-01-02,"]) + "\n", encoding="utf-8"
+    )
+    redlines(svc, "NVDA", BULL_ONLY)
+    v = svc.review("nvda")
+    assert v.label == "可以加仓" and v.reasons[0].startswith("现价 $62.00 在「合理区间」")
+
+
+def test_review_watched_capped_without_redlines(tmp_path):
+    v = make_research(tmp_path).review("NVDA")
+    assert v.label == "继续观察" and v.reasons[1] == "没有红线文件"
+
+
+def test_review_red_line_hit_trims(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(svc, "NVDA")
+    v = svc.review("NVDA")
+    assert v.label == "暂不买入" and v.reasons[0].startswith("红线越过：股价高于熊市情景价值。")
+
+
+def test_review_without_valuation_file(tmp_path):
+    v = make_research(tmp_path).review("AAPL")
+    assert v.label == "—" and v.reasons[0] == "没有估值文件"
+
+
+def test_overview_review_column(tmp_path):
+    svc = make_research(tmp_path)
+    ov = svc.overview()
+    assert "review" in OVERVIEW_COLUMNS and "review" in WATCH_COLUMNS
+    assert ov.watch.set_index("ticker").loc["NVDA", "review"] == svc.review("NVDA").label == "继续观察"
+    assert ov.holdings.set_index("ticker").loc["AAPL", "review"] == "—"
+
+
+def test_overview_evaluates_once(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+    calls = []
+    real = Service._evaluate
+    monkeypatch.setattr(
+        Service, "_evaluate", lambda self, vf, tk, price=None: calls.append(tk) or real(self, vf, tk, price)
+    )
+    svc.overview()
+    assert calls and len(calls) == len(set(calls))
