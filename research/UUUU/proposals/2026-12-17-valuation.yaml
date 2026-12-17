@@ -1,0 +1,53 @@
+# UUUU 估值参数（拟议，首次建立）。数字由以下命令重算：python -m vibetrader.valuation UUUU --file research/UUUU/proposals/2026-12-17-valuation.yaml
+# 按 VAC 收购完成（预计 2027 年第一季度）后的公司估值：VAC 作为第二块业务单独定倍数。
+ticker: UUUU
+as_of: 2026-12-17
+model: ev_sales
+target_year: 2027
+price: {value: 5.14, kind: fact, source: "12 月 16 日收盘价（Yahoo，本地数据库）", date: 2026-12-16}
+
+scenarios:
+  bear:
+    revenue: {value: 180M, kind: assumption, source: "2027 年原有业务（铀、稀土、重矿砂、韩国金属厂）收入约 1.8 亿美元：铀销量与价格持平，稀土分离扩产延后（近 12 个月收入 1.17 亿，10-Q；第三季度铀实现价 88.90 美元/磅）"}
+    ev_sales: {value: 5, kind: assumption, source: "亏损的关键矿产公司低端倍数"}
+    segment_revenue: {value: 450M, kind: assumption, source: "VAC（德国稀土磁体厂）2027 年收入约 4.5 亿美元：2026 年前九个月 3.055 亿欧元、毛利为负（12 月 16 日 8-K 附件 99.1）"}
+    segment_ev_sales: {value: 0.5, kind: assumption, source: "亏损的制造业务，接近清算价值"}
+    net_debt: {value: 1.0B, kind: assumption, source: "2030 年可转债本金 7 亿美元（转股价 20.34 美元，远高于股价，按债务计）+ VAC 净债务约 1.4 亿 + 优先股最多 1.35 亿（股价低于 20.93 美元时发给卖方）− 现金与有价证券约 8.81 亿（10-Q：0.76 + 7.79 + 0.25 亿）+ 收购现金 7.18 亿 ≈ 8.1 亿；熊市再加约 2 亿消耗"}
+    diluted_shares: {value: 360M, kind: assumption, source: "流通股 2.648 亿（2026-10-30，10-Q 封面）+ VAC 对价新股 6,585 万 ≈ 3.31 亿；熊市再增发约 9%"}
+  base:
+    revenue: {value: 230M, kind: assumption, source: "2027 年原有业务收入约 2.3 亿美元：铀年销量约 160 万磅、价格约 90 美元/磅，加稀土与金属收入"}
+    ev_sales: {value: 8, kind: assumption, source: "美国本土稀土与铀供应链，享有政策溢价"}
+    segment_revenue: {value: 470M, kind: assumption, source: "VAC 2027 年收入约 4.7 亿美元"}
+    segment_ev_sales: {value: 0.9, kind: assumption, source: "扭亏中的磁体制造商"}
+    net_debt: {value: 0.9B, kind: assumption, source: "约 8.1 亿，加 2027 年约 1 亿的消耗"}
+    diluted_shares: {value: 345M, kind: assumption, source: "约 3.31 亿 + 少量增发与股权激励"}
+  bull:
+    revenue: {value: 320M, kind: assumption, source: "2027 年原有业务收入约 3.2 亿美元：重稀土分离投产，铀价上涨"}
+    ev_sales: {value: 11, kind: assumption, source: "市场按美国稀土龙头定价；12 倍需要长期 26% 的自由现金流率，略高于 25% 的警告线，取 11 倍"}
+    segment_revenue: {value: 500M, kind: assumption, source: "VAC 产能利用提高"}
+    segment_ev_sales: {value: 1.3, kind: assumption, source: "西方稀土磁体稀缺产能"}
+    net_debt: {value: 0.85B, kind: assumption, source: "美国战略资本办公室最多 7.25 亿美元低息贷款用于扩产（有条件承诺），自有现金消耗较少"}
+    diluted_shares: {value: 335M, kind: assumption, source: "几乎不再增发"}
+
+probability_tree:
+  avoid_bear: {event: "VAC 收购在 2027 年上半年完成且 2027 年无额外的大额股权融资（超过 2 亿美元）", p: 55%}
+  bull_if: {event: "2027 年底前白台地工厂重稀土分离商业化投产，且 VAC 单季毛利转正", p: 25%}
+
+bands:
+  - {high: 1, label: 明显悲观}
+  - {low: 2, high: 5, label: 基准区间}
+  - {low: 5.5, high: 8, label: 需验证区间}
+  - {low: 9, high: 12, label: 牛市定价}
+  - {low: 13, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+notes:
+  conclusion: 首次建立估值。Energy Fuels 从铀矿公司扩张成「矿山到磁体」的稀土链：8 月完成收购 ASM（韩国金属厂、澳洲 Dubbo 项目），正在以约 19 亿美元收购亏损的德国磁体厂 VAC。股价从 6 月宣布收购时的 16 美元跌到 5 美元，收购后杠杆明显上升：股东价值对倍数和负债很敏感，熊市接近零。
+  thesis: 价值 ≈ 原有业务（铀 + 稀土分离 + 重矿砂 + 金属）× 关键矿产倍数 + VAC 磁体业务 − 可转债与收购带来的负债；关键是稀土分离能否投产、VAC 能否扭亏
+  rating: hold
+
+narratives:
+  bear: 稀土扩产延后、VAC 继续亏损，原有业务收入约 1.8 亿美元，市场只给约 5 倍；高负债让股东价值接近零。
+  base: 铀稳定、稀土逐步放量，原有业务收入约 2.3 亿美元，按约 8 倍；VAC 扭亏中，按约 0.9 倍收入。
+  bull: 重稀土分离投产、铀价上涨，原有业务收入约 3.2 亿美元，市场按美国稀土龙头给约 11 倍；VAC 按稀缺产能估值。

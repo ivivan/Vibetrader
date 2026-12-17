@@ -652,6 +652,13 @@ class Service:
         except RedLinesError:
             return None
 
+    def redline_summary(self, ticker: str) -> str | None:
+        """One line for the stock page, e.g. "过热 🟢 0/2 · 论文 🟡 0/5"; None without a usable red-lines file."""
+        v = self.redlines(ticker)
+        if v is None or v.error:
+            return None
+        return f"过热 {summary(v.overheat)} · 论文 {summary(v.thesis_broken)}"
+
     def _redline_cells(self, tk: str) -> tuple[dict, str | None]:
         """The two overview cells (过热, 论文), or 文件有误 and a note."""
         v = self.redlines(tk)

@@ -78,6 +78,9 @@ def summary_tab(t: str) -> None:
         m[3].metric("仓位", fmt(p["weight"], "{:.1%}"))
         m[4].metric("浮动盈亏", money(p["unrealized_pnl"]), pct(p["unrealized_pct"]))
         m[5].metric("行业", p["sector"] or "未分类")
+    lines = guard(lambda: svc.redline_summary(t))
+    if lines:
+        st.markdown(f"**红线：** {lines}，详见「论文与红线」。")
 
     c = st.columns([3, 1, 1])
     span = c[0].radio("区间", ["3个月", "6个月", "1年", "全部"], index=2, horizontal=True)
@@ -254,12 +257,26 @@ def redlines_tab(t: str) -> None:
         if not lines:
             st.markdown("—")
             continue
-        st.markdown(
-            "\n".join(
-                f"- {RED_LINE_ICONS[r.state]} **{r.text}** — {r.message}"
-                + ("（待复核）" if r.review_due else "")
-                for r in lines
-            )
+        rows = [
+            {
+                "状态": RED_LINE_ICONS[r.state],
+                "红线": r.text,
+                "检验方式": ("文字（Claude 核查）" if r.written else "自动（每次打开重算）")
+                + (" · 待复核" if r.review_due else ""),
+                "现在的情况": r.message,
+            }
+            for r in lines
+        ]
+        st.dataframe(
+            rows,
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "状态": st.column_config.TextColumn("状态", width="small"),
+                "红线": st.column_config.TextColumn("红线", width="medium"),
+                "检验方式": st.column_config.TextColumn("检验方式", width="medium"),
+                "现在的情况": st.column_config.TextColumn("现在的情况", width="large"),
+            },
         )
     st.subheader("观察")
     st.markdown("\n".join(f"{i}. {w}" for i, w in enumerate(v.watch, 1)) or "—")

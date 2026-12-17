@@ -1,0 +1,37 @@
+# UUUU 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
+ticker: UUUU
+overheat:
+- text: 股价高于牛市情景价值
+  check:
+    type: price_above_value
+    scenario: bull
+- text: RSI 超过 70 且高于 200 日均线 50% 以上
+  check:
+    type: hot_momentum
+    rsi: 70
+    above_ma200: 0.5
+thesis_broken:
+- text: 一年内流通股数增加超过 45%（VAC 对价股约 25% 已计入）
+  check:
+    type: share_growth
+    max: 0.45
+- text: VAC 收购终止，或价格调整使 Energy Fuels 多付超过 2 亿美元
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 收购按计划推进，预计 2027 年第一季度完成；10 月修订协议涉及一项客户纠纷
+- text: 2027 年额外股权融资超过 2 亿美元（不含 VAC 对价股）
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 尚未发生
+- text: 白台地工厂重稀土分离投产推迟到 2028 年以后
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 董事会已批准建设商业规模重稀土分离线
+watch:
+- VAC 收购完成与整合：VAC 季度毛利能否转正
+- 铀实现价（第三季度 88.90 美元/磅）与年销量
+- 美国战略资本办公室 7.25 亿美元贷款能否落实
+- 有价证券组合（9 月底约 8 亿美元）的变动

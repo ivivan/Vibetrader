@@ -1,0 +1,28 @@
+# NTDOY 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
+ticker: NTDOY
+overheat:
+- text: 股价高于牛市情景价值
+  check:
+    type: price_above_value
+    scenario: bull
+- text: RSI 超过 70 且高于 200 日均线 50% 以上
+  check:
+    type: hot_momentum
+    rsi: 70
+    above_ma200: 0.5
+thesis_broken:
+- text: 2028 财年营业利润指引低于 3,300 亿日元（2027 年 5 月）
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 尚未发生：本财年指引 3,700 亿日元，11 月 5 日维持
+- text: Switch 2 年度销量指引低于 1,200 万台
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 本财年指引 1,650 万台，11 月 5 日维持
+watch:
+- Switch 2 季度出货量（上半年 649 万台，−37%）与软件占比
+- 2027 年 2 月第三季度决算：全年指引是否维持
+- 日元汇率：美元价值随汇率变动（建模时 1 美元 = 162 日元）
+- 关税退款等一次性利润是否结束
