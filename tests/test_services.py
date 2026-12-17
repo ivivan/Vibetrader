@@ -844,25 +844,32 @@ def _moves_svc(tmp_path):
     return make_research(tmp_path, provider=FakeProvider(bars))
 
 
-def test_move_line_for_sharp_day(tmp_path):
-    line = _moves_svc(tmp_path).move_line("aapl", TODAY)
-    assert line.startswith("-9.0%") and "个股原因为主" in line
+def test_move_cell_for_sharp_day(tmp_path):
+    assert _moves_svc(tmp_path).move_cell("aapl", TODAY) == "个股 -9.0% · 无公告"
 
 
-def test_move_line_quiet_day(tmp_path):
-    assert _moves_svc(tmp_path).move_line("MSFT", TODAY) == "—"
+def test_move_cell_quiet_day(tmp_path):
+    assert _moves_svc(tmp_path).move_cell("MSFT", TODAY) == "—"
 
 
-def test_move_line_includes_filing(tmp_path):
+def test_move_cell_with_filing(tmp_path):
     svc = _moves_svc(tmp_path)
     svc.store.upsert_filings([_filing("AAPL", "acc-move", TODAY)])
-    assert "8-K：业绩公告" in svc.move_line("AAPL", TODAY)
+    assert svc.move_cell("AAPL", TODAY) == "个股 -9.0% · 有公告"
+
+
+def test_move_detail_full_text(tmp_path):
+    svc = _moves_svc(tmp_path)
+    assert "所以主要是公司自身的原因" in svc.move_detail("AAPL", TODAY)
+    svc.store.upsert_filings([_filing("AAPL", "acc-move", TODAY)])
+    assert "[8-K（业绩公告）](https://www.sec.gov/x/acc-move)" in svc.move_detail("AAPL", TODAY)
+    assert svc.move_detail("MSFT", TODAY) is None
 
 
 def test_overview_move_column(tmp_path):
     ov = _moves_svc(tmp_path).overview()
     assert "move" in OVERVIEW_COLUMNS and "move" in WATCH_COLUMNS
-    assert "个股原因为主" in ov.holdings.set_index("ticker").loc["AAPL", "move"]
+    assert ov.holdings.set_index("ticker").loc["AAPL", "move"] == "个股 -9.0% · 无公告"
     assert ov.watch.set_index("ticker").loc["AMZN", "move"] == "—"
 
 
@@ -874,12 +881,13 @@ def test_overview_move_column_missing_prices(tmp_path):
 
 def test_daily_review_has_move_column(tmp_path):
     positions = _moves_svc(tmp_path).daily_review(TODAY).positions.set_index("ticker")
-    assert "个股原因为主" in positions.loc["AAPL", "move"] and positions.loc["MSFT", "move"] == "—"
+    assert positions.loc["AAPL", "move"] == "个股 -9.0% · 无公告" and positions.loc["MSFT", "move"] == "—"
 
 
 def test_recent_moves_lists_sharp_days_newest_first(tmp_path):
     df = _moves_svc(tmp_path).recent_moves("AAPL")
     assert list(df.columns) == ["date", "move"] and list(df["date"]) == [TODAY]
+    assert "所以主要是公司自身的原因" in df["move"].iloc[0]
     assert _moves_svc(tmp_path / "b").recent_moves("MSFT").empty
 
 

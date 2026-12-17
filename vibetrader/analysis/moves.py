@@ -55,6 +55,13 @@ class DayMove:
     beta: float
     sharp: bool
     market_led: bool | None  # None when the market move is missing
+    beta_measured: bool = True  # False: under BETA_MIN days of history, beta is the default 1
+
+
+@dataclass(frozen=True)
+class Cause:
+    text: str  # plain Chinese, e.g. "盘后发布财报", "8-K（业绩公告）"
+    url: str | None = None  # the SEC document, for filings
 
 
 def _closes(prices: pd.DataFrame, ticker: str) -> pd.Series:
@@ -105,11 +112,12 @@ def day_move(prices: pd.DataFrame, ticker: str, day: date) -> DayMove | None:
     own_threshold = threshold if math.isnan(own_sd) else max(SHARP_MIN, OWN_SD * own_sd)
     sharp = abs(change) >= threshold - 1e-12 or (own is not None and abs(own) >= own_threshold - 1e-12)
     led = None if own is None else bool(abs(own) < abs(change) / 2)
-    return DayMove(ticker, day, prev, float(change), market, float(beta), bool(sharp), led)
+    measured = not math.isnan(own_sd)
+    return DayMove(ticker, day, prev, float(change), market, float(beta), bool(sharp), led, measured)
 
 
 def filing_name(form: str, items: str | None) -> str:
-    """Chinese name of a filing: 季报, 年报（修订）, 8-K：业绩公告；董事或高管变动 …"""
+    """Chinese name of a filing: 季报, 年报（修订）, 8-K（业绩公告；董事或高管变动）…"""
     base, amended = form.removesuffix("/A"), form.endswith("/A")
     tail = "（修订）" if amended else ""
     if base == "10-Q":
@@ -118,7 +126,7 @@ def filing_name(form: str, items: str | None) -> str:
         return f"年报{tail}"
     codes = [i.strip() for i in str(items or "").split(",") if i.strip() and i.strip() != "9.01"]
     if base == "8-K" and codes:
-        return f"8-K{tail}：" + "；".join(ITEMS_8K.get(c, f"项目 {c}") for c in codes)
+        return f"8-K{tail}（" + "；".join(ITEMS_8K.get(c, f"项目 {c}") for c in codes) + "）"
     return f"{base}{tail}"
 
 
@@ -134,9 +142,9 @@ def _as_date(v) -> date:
 
 def move_causes(
     prev_day: date, day: date, earnings: pd.DataFrame, filings: pd.DataFrame, insider: pd.DataFrame | None
-) -> list[str]:
+) -> list[Cause]:
     """What the record shows between the previous market close and `day`'s close, in plain Chinese."""
-    out: list[str] = []
+    out: list[Cause] = []
     start, end = datetime.combine(prev_day, _CLOSE), datetime.combine(day, _CLOSE)
     whens = (
         [] if earnings.empty else [_local(w) for w in earnings["when"] if w is not None and not pd.isna(w)]
@@ -144,20 +152,22 @@ def move_causes(
     for when in sorted(whens):
         if when.time() == time(0, 0):  # time not announced
             if prev_day <= when.date() <= day:
-                out.append("财报（时间未公布，可能相关）")
+                out.append(Cause("财报（时间未公布，可能相关）"))
         elif start <= when < end:
             if when.date() == prev_day:
-                out.append("盘后发布财报")
+                out.append(Cause("盘后发布财报"))
             elif when.time() < _OPEN:
-                out.append("盘前发布财报")
+                out.append(Cause("盘前发布财报"))
             else:
-                out.append("盘中发布财报")
+                out.append(Cause("盘中发布财报"))
     if not filings.empty:
         rows = filings[filings["form"].isin(FILING_FORMS)].copy()
         rows["filed_day"] = [_as_date(v) for v in rows["filed"]]
         for r in rows.sort_values("filed_day").itertuples():
             if prev_day <= r.filed_day <= day:
-                out.append(filing_name(r.form, None if pd.isna(r.items) else r.items))
+                url = getattr(r, "url", None)
+                name = filing_name(r.form, None if pd.isna(r.items) else r.items)
+                out.append(Cause(name, None if url is None or pd.isna(url) else str(url)))
     if insider is not None and not insider.empty:
         sales = [
             r
@@ -166,19 +176,42 @@ def move_causes(
         ]
         amount = sum(r.shares * r.price for r in sales if not pd.isna(r.price))
         if sales and amount > 0:
-            out.append(f"内部人士卖出约 {round(amount / 1e4):,} 万美元")
+            out.append(Cause(f"内部人士卖出约 {round(amount / 1e4):,} 万美元"))
     return out
 
 
-def describe(m: DayMove, causes: list[str]) -> str:
-    """One line, e.g. "-8.2%（大盘 -1.0%）：个股原因为主 — 盘后发布财报"."""
+def short_label(m: DayMove, causes: list[Cause]) -> str:
+    """The narrow 总览 cell: "个股 -5.7% · 有公告", "随大盘 -12.2%", "-6.0% · 无大盘数据"."""
     if m.market is None:
-        head = f"{m.change:+.1%}：大盘数据缺失"
-    elif m.market_led:
-        head = f"{m.change:+.1%}（大盘 {m.market:+.1%}，平时约 {m.beta:.1f} 倍）：主要跟随大盘"
+        return f"{m.change:+.1%} · 无大盘数据"
+    if m.market_led:
+        return f"随大盘 {m.change:+.1%}" + (" · 有公告" if causes else "")
+    return f"个股 {m.change:+.1%} · " + ("有公告" if causes else "无公告")
+
+
+def _way(x: float) -> str:
+    return f"{'上涨' if x >= 0 else '下跌'} {abs(x):.1%}"
+
+
+def describe(m: DayMove, causes: list[Cause], links: bool = False) -> str:
+    """Plain sentences for the stock page, e.g. "下跌 5.7%，同一天大盘上涨 2.0%。RKLB 平时涨跌约是大盘的 2.3 倍，…"."""
+    if m.market is None:
+        text = f"{_way(m.change)}。没有大盘数据，无法判断是否跟随大盘。"
     else:
-        own = m.change - m.beta * m.market  # e.g. up 5% on a +7% day for a stock that usually moves 2×: −9%
-        head = f"{m.change:+.1%}（大盘 {m.market:+.1%}）：个股原因为主（个股部分约 {own:+.1%}）"
+        expected = m.beta * m.market
+        how = (
+            f"{m.ticker} 平时涨跌约是大盘的 {m.beta:.1f} 倍"
+            if m.beta_measured
+            else f"{m.ticker} 上市时间较短，按与大盘同幅度估算"
+        )
+        text = f"{_way(m.change)}，同一天大盘{_way(m.market)}。{how}，照此本应{_way(expected).replace(' ', '约 ', 1)}，"
+        if m.market_led:
+            text += "实际走势与此相近，所以主要是跟随大盘。"
+        else:
+            gap = m.change - expected
+            side = "高" if gap > 0 else "低"
+            text += f"实际比这{side}约 {abs(gap) * 100:.1f} 个百分点，所以主要是公司自身的原因。"
     if causes:
-        return f"{head} — {'；'.join(causes)}"
-    return head if m.market_led else f"{head} — {NOT_FOUND}"
+        shown = [f"[{c.text}]({c.url})" if links and c.url else c.text for c in causes]
+        return f"{text}当天公告：{'；'.join(shown)}。"
+    return text if m.market_led else f"{text}{NOT_FOUND}。"

@@ -5,7 +5,16 @@ from datetime import date, datetime
 import pandas as pd
 import pytest
 
-from vibetrader.analysis.moves import NOT_FOUND, DayMove, day_move, describe, filing_name, move_causes
+from vibetrader.analysis.moves import (
+    NOT_FOUND,
+    Cause,
+    DayMove,
+    day_move,
+    describe,
+    filing_name,
+    move_causes,
+    short_label,
+)
 
 
 def bars(
@@ -82,12 +91,16 @@ def test_missing_benchmark():
     p = bars("X", [100] * 30 + [90])
     m = day_move(p, "X", last_day(p))
     assert m.market is None and m.market_led is None
-    assert "大盘数据缺失" in describe(m, [])
+    assert "没有大盘数据" in describe(m, [])
 
 
 def test_no_previous_close_returns_none():
     p = bars("X", [100])
     assert day_move(p, "X", last_day(p)) is None
+
+
+def texts(causes: list[Cause]) -> list[str]:
+    return [c.text for c in causes]
 
 
 EMPTY_EARN = pd.DataFrame(columns=["ticker", "when"])
@@ -111,18 +124,20 @@ def test_cause_window():
         fil(("8-K", date(2026, 12, 14), "8.01"), ("8-K", DAY, "2.02,9.01")),
         None,
     )
-    assert causes == ["盘后发布财报", "盘前发布财报", "8-K：业绩公告"]
+    assert texts(causes) == ["盘后发布财报", "盘前发布财报", "8-K（业绩公告）"]
 
 
 def test_untimed_earnings_hedged():
-    assert move_causes(PREV, DAY, earn(datetime(2026, 12, 15)), EMPTY_FIL, None) == [
+    assert texts(move_causes(PREV, DAY, earn(datetime(2026, 12, 15)), EMPTY_FIL, None)) == [
         "财报（时间未公布，可能相关）"
     ]
 
 
 def test_friday_filing_counts_for_monday():
     fri, mon = date(2026, 12, 11), date(2026, 12, 14)
-    assert move_causes(fri, mon, EMPTY_EARN, fil(("8-K", fri, "5.02")), None) == ["8-K：董事或高管变动"]
+    assert texts(move_causes(fri, mon, EMPTY_EARN, fil(("8-K", fri, "5.02")), None)) == [
+        "8-K（董事或高管变动）"
+    ]
 
 
 def _sale(planned) -> pd.DataFrame:
@@ -130,33 +145,68 @@ def _sale(planned) -> pd.DataFrame:
 
 
 def test_insider_sale_counted_and_plan_excluded():
-    assert move_causes(PREV, DAY, EMPTY_EARN, EMPTY_FIL, _sale(False)) == ["内部人士卖出约 120 万美元"]
-    assert move_causes(PREV, DAY, EMPTY_EARN, EMPTY_FIL, _sale(None)) == ["内部人士卖出约 120 万美元"]
-    assert move_causes(PREV, DAY, EMPTY_EARN, EMPTY_FIL, _sale(True)) == []
+    assert texts(move_causes(PREV, DAY, EMPTY_EARN, EMPTY_FIL, _sale(False))) == ["内部人士卖出约 120 万美元"]
+    assert texts(move_causes(PREV, DAY, EMPTY_EARN, EMPTY_FIL, _sale(None))) == ["内部人士卖出约 120 万美元"]
+    assert texts(move_causes(PREV, DAY, EMPTY_EARN, EMPTY_FIL, _sale(True))) == []
 
 
 def test_filing_names():
     assert filing_name("10-Q", "") == "季报"
     assert filing_name("10-K/A", "") == "年报（修订）"
-    assert filing_name("8-K", "5.02,7.01") == "8-K：董事或高管变动；公开披露"
-    assert filing_name("8-K", "6.03") == "8-K：项目 6.03"
+    assert filing_name("8-K", "5.02,7.01") == "8-K（董事或高管变动；公开披露）"
+    assert filing_name("8-K", "6.03") == "8-K（项目 6.03）"
     assert filing_name("8-K", None) == "8-K"
 
 
-def _m(change: float, market: float | None, beta: float, led: bool | None) -> DayMove:
-    return DayMove("X", DAY, PREV, change, market, beta, True, led)
+def _m(change, market, beta, led, ticker="X", measured=True) -> DayMove:
+    return DayMove(ticker, DAY, PREV, change, market, beta, True, led, measured)
 
 
-def test_describe_texts():
-    assert (
-        describe(_m(-0.082, -0.01, 1.0, False), ["盘后发布财报"])
-        == "-8.2%（大盘 -1.0%）：个股原因为主（个股部分约 -7.2%） — 盘后发布财报"
+def test_short_labels():
+    filing = [Cause("8-K（公开披露）", "https://x")]
+    assert short_label(_m(-0.057, 0.02, 2.3, False), filing) == "个股 -5.7% · 有公告"
+    assert short_label(_m(0.181, 0.018, 1.0, False), []) == "个股 +18.1% · 无公告"
+    assert short_label(_m(-0.122, -0.065, 2.6, True), []) == "随大盘 -12.2%"
+    assert short_label(_m(-0.128, -0.065, 2.8, True), filing) == "随大盘 -12.8% · 有公告"
+    assert short_label(_m(-0.06, None, 1.0, None), []) == "-6.0% · 无大盘数据"
+
+
+def test_describe_own_sentences():
+    text = describe(_m(-0.057, 0.02, 2.3, False, "RKLB"), [Cause("8-K（公开披露；其他事项）", "https://x")])
+    assert text == (
+        "下跌 5.7%，同一天大盘上涨 2.0%。RKLB 平时涨跌约是大盘的 2.3 倍，照此本应上涨约 4.6%，"
+        "实际比这低约 10.3 个百分点，所以主要是公司自身的原因。当天公告：8-K（公开披露；其他事项）。"
     )
-    lagging = describe(_m(0.052, 0.07, 2.0, False), [])  # up, but far less than the market implied
-    assert "个股部分约 -8.8%" in lagging
-    led = describe(_m(-0.041, -0.035, 1.2, True), [])
-    assert "主要跟随大盘" in led and "平时约 1.2 倍" in led and NOT_FOUND not in led
-    assert describe(_m(0.11, 0.003, 1.0, False), []).endswith(NOT_FOUND)
+
+
+def test_describe_beat_says_higher():
+    # up 18.1% on a +1.8% day, beta 1: the stock did far better than expected, never "差了"
+    text = describe(_m(0.181, 0.018, 1.0, False), [])
+    assert "本应上涨约 1.8%，实际比这高约 16.3 个百分点" in text and "差了" not in text
+
+
+def test_describe_market_led():
+    text = describe(_m(-0.122, -0.065, 2.6, True, "RKLB"), [])
+    assert "本应下跌约 16.9%" in text and "所以主要是跟随大盘" in text and NOT_FOUND not in text
+
+
+def test_describe_not_found():
+    assert describe(_m(0.11, 0.003, 1.0, False), []).endswith(NOT_FOUND + "。")
+
+
+def test_describe_short_history():
+    text = describe(_m(-0.08, -0.01, 1.0, False, measured=False), [])
+    assert "上市时间较短，按与大盘同幅度估算" in text and "倍" not in text
+
+
+def test_describe_no_market():
+    assert "没有大盘数据，无法判断是否跟随大盘。" in describe(_m(-0.06, None, 1.0, None), [])
+
+
+def test_describe_links():
+    causes = [Cause("8-K（业绩公告）", "https://a"), Cause("季报", "https://b"), Cause("盘后发布财报")]
+    text = describe(_m(-0.08, -0.01, 1.0, False), causes, links=True)
+    assert "[8-K（业绩公告）](https://a)" in text and "[季报](https://b)" in text and "盘后发布财报" in text
 
 
 def test_texts_are_chinese():
@@ -164,6 +214,7 @@ def test_texts_are_chinese():
         describe(_m(-0.082, -0.01, 1.0, False), []),
         describe(_m(-0.041, -0.035, 1.2, True), []),
         describe(_m(-0.06, None, 1.0, None), []),
+        short_label(_m(-0.06, None, 1.0, None), []),
         *(filing_name(f, i) for f, i in (("10-Q", ""), ("10-K", ""), ("8-K", "2.02"), ("8-K", "6.03"))),
     ]
     assert all(re.search(r"[一-鿿]", s) for s in outs)
@@ -173,7 +224,7 @@ def test_timezone_aware_earnings_use_new_york_time():
     from zoneinfo import ZoneInfo
 
     utc = datetime(2026, 12, 15, 21, 5, tzinfo=ZoneInfo("UTC"))  # 16:05 in New York: after the close
-    assert move_causes(PREV, DAY, earn(utc), EMPTY_FIL, None) == ["盘后发布财报"]
+    assert texts(move_causes(PREV, DAY, earn(utc), EMPTY_FIL, None)) == ["盘后发布财报"]
 
 
 def test_own_part_past_threshold_is_sharp_even_when_raw_change_is_not():
