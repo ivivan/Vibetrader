@@ -9,6 +9,9 @@ from datetime import date, timedelta
 from vibetrader.models import Fact
 
 FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
+# Raise when parse_company_facts gains items: stores without the current marker refetch once (update._facts_due).
+# 1: quality-check items (income items, share count five years back).
+FACTS_VERSION = 1
 
 # item → candidate tag groups; a group's first tag is the main one, the rest (same period) are added to it
 INSTANT = {
@@ -283,7 +286,11 @@ def parse_company_facts(ticker: str, doc: dict) -> list[Fact]:
     found += [_newest(_ttm(doc, ticker, cik, t, item) for t in tags) for item, tags in CASH_FLOW_TTM.items()]
     found += [_newest(_ttm(doc, ticker, cik, t, item) for t in tags) for item, tags in INCOME_TTM.items()]
     found += _shares_long_ago(doc, ticker, cik)
-    return [f for f in found if f is not None]
+    found = [f for f in found if f is not None]
+    if found:  # which parser version wrote this set; IFRS filers stay [] and are not refetched
+        end = max(f.period_end for f in found)
+        found.append(Fact(ticker, cik, "facts_version", float(FACTS_VERSION), end, "", "", end, "版本标记"))
+    return found
 
 
 def facts_by_item(facts: Iterable[Fact]) -> dict[str, Fact]:

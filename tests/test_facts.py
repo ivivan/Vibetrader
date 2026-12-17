@@ -31,6 +31,7 @@ def test_items_found(facts):
         "operating_cash_flow_ttm",
         "capex_ttm",
         "sbc_ttm",
+        "facts_version",
     }
     assert all(f.ticker == "RKLB" and f.cik == 1819994 for f in facts.values())
 
@@ -344,3 +345,14 @@ def test_old_jump_outside_window_not_reported():
     covers = [_cover("2005-02-28", 100, "old"), *_quarterly_covers(2019, 2026, lambda y, m: 1000 + y)]
     f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
     assert "shares_history_break" not in f and "shares_outstanding_5y" in f
+
+
+def test_facts_carry_a_version_marker():
+    from vibetrader.market.facts import FACTS_VERSION
+
+    f = facts_by_item(parse_company_facts("X", _doc(revenue=_year(1000))))
+    assert f["facts_version"].value == FACTS_VERSION
+
+
+def test_no_version_marker_without_us_gaap_facts():
+    assert parse_company_facts("X", {"cik": 1, "facts": {"ifrs-full": {}}}) == []

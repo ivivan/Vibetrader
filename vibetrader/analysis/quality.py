@@ -8,6 +8,7 @@ valuation or a red line. Standards are fixed (design: docs/superpowers/specs/202
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 from vibetrader.models import Fact
@@ -97,8 +98,10 @@ def _interest_cover(f: dict[str, Fact]) -> Measure:
     interest = f.get("interest_expense_ttm")
     if interest is None or interest.value <= 0:
         debt = f.get("debt")
-        if debt is None or debt.value <= 0:
+        if debt is not None and debt.value <= 0:
             return Measure(label, "ok", "无利息", std, f"{say}没有借款或利息支出。")
+        if debt is None:  # "not found" can mean a tag we do not read: never green
+            return _unknown(label, std, say, "没有找到利息支出和借款数据。")
         return _unknown(label, std, say, "公司有借款，但没有报告利息支出。")
     if not _same_period(op, interest):
         return _unknown(label, std, say, MISMATCH)
@@ -124,6 +127,9 @@ def _revenue_growth(f: dict[str, Fact]) -> Measure:
     q = [f.get(f"revenue_q{i}") for i in range(1, 9)]
     if any(x is None for x in q):
         return _unknown(label, std, say, "需要连续 8 个季度的收入。")
+    for newer, older in pairwise(q):  # a skipped quarter would compare the wrong years
+        if newer.period_start is None or abs((newer.period_start - older.period_end).days - 1) > 7:
+            return _unknown(label, std, say, MISMATCH)
     recent, before = sum(x.value for x in q[:4]), sum(x.value for x in q[4:])
     if before <= 0:
         return _unknown(label, std, say, "前一年的收入为零，无法计算增长。")

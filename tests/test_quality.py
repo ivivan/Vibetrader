@@ -12,6 +12,20 @@ def F(item: str, value: float, end: date = END) -> Fact:
     return Fact("X", 1, item, value, end, "10-Q", "a", end, "Tag")
 
 
+def _quarter_end(i: int) -> date:
+    """revenue_q1 ends 2026-09-30, each older quarter three months earlier."""
+    months = 2026 * 12 + 9 - 3 * (i - 1)
+    y, mo = divmod(months - 1, 12)
+    nxt = date(y + (mo + 1) // 12, (mo + 1) % 12 + 1, 1)
+    return date.fromordinal(nxt.toordinal() - 1)
+
+
+def _q(i: int, value: float) -> Fact:
+    end = _quarter_end(i)
+    start = date.fromordinal(_quarter_end(i + 1).toordinal() + 1)
+    return Fact("X", 1, f"revenue_q{i}", value, end, "10-Q", "a", end, "Revenues", start)
+
+
 def healthy() -> dict[str, Fact]:
     f = [
         F("revenue_ttm", 1000),
@@ -26,7 +40,7 @@ def healthy() -> dict[str, Fact]:
         F("shares_outstanding", 105, date(2026, 10, 31)),
         F("shares_outstanding_5y", 100, date(2021, 10, 31)),
     ]
-    f += [F(f"revenue_q{i}", 300 if i <= 4 else 200) for i in range(1, 9)]
+    f += [_q(i, 300 if i <= 4 else 200) for i in range(1, 9)]
     return {x.item: x for x in f}
 
 
@@ -86,9 +100,14 @@ def test_loss_maker_profit_measures_not_applicable():
         assert (x.state, x.value) == ("na", "不适用（还在亏损）")
 
 
-def test_no_debt_no_interest_is_green():
-    x = m(with_(healthy(), interest_expense_ttm=None, debt=None), "利息覆盖")
+def test_reported_zero_debt_and_no_interest_is_green():
+    x = m(with_(healthy(), interest_expense_ttm=None, debt=0), "利息覆盖")
     assert x.state == "ok" and "没有借款或利息支出" in x.note
+
+
+def test_no_interest_and_no_debt_fact_is_unknown():
+    # "not found" may mean a tag we do not read, so it is never green
+    assert m(with_(healthy(), interest_expense_ttm=None, debt=None), "利息覆盖").state == "unknown"
 
 
 def test_interest_missing_with_debt_unknown():
@@ -161,3 +180,11 @@ def test_gross_margin_uses_cost_when_gross_profit_is_stale():
     stale = F("gross_profit_ttm", 5, date(2009, 12, 31))  # e.g. Amazon stopped tagging gross profit
     x = m(with_(healthy(), gross_profit_ttm=stale, cost_of_revenue_ttm=600), "毛利率")
     assert (x.state, x.value) == ("ok", "40%")
+
+
+def test_revenue_growth_needs_consecutive_quarters():
+    f = healthy()
+    for i in range(8, 4, -1):  # a skipped quarter: q5…q8 move one quarter further back
+        f[f"revenue_q{i}"] = replace(_q(i + 1, 200), item=f"revenue_q{i}")
+    x = m(f, "收入增长")
+    assert x.state == "unknown" and "数据期间不一致" in x.note

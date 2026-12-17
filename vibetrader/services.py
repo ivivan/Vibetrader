@@ -570,7 +570,7 @@ class Service:
             if note:
                 notes.append(note)
         no_lines = {"overheat": NO_REDLINES, "thesis": NO_REDLINES}
-        quality = {tk: self._quality_cell(tk) for tk in self.universe()}
+        quality = {tk: self._quality_cell(tk) for tk in self._sec_tickers()}  # no price work
 
         h = self.holdings(day)
         rows = []

@@ -229,10 +229,14 @@ def test_sec_setup_message_includes_reason(store):
 
 def _facts_provider(**kw):
     from vibetrader.market.events import FakeEvents
+    from vibetrader.market.facts import FACTS_VERSION
     from vibetrader.models import Fact
 
     cash = Fact("RKLB", 1, "cash", 2.13e9, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "Tag")
-    return FakeEvents(facts={"RKLB": [cash]}, **kw)
+    marker = Fact(
+        "RKLB", 1, "facts_version", FACTS_VERSION, date(2025, 12, 31), "", "", date(2025, 12, 31), ""
+    )
+    return FakeEvents(facts={"RKLB": [cash, marker]}, **kw)
 
 
 def _ten_q(filed):
@@ -278,68 +282,32 @@ def test_market_series_tracked_like_benchmarks():
         assert starts[s] == starts["SPY"] == default
 
 
-def test_facts_due_when_revenue_stored_without_cash_flow(store):
-    """Stores fetched before the cash-flow items existed refetch on the next update, not a month later."""
+def test_facts_due_once_when_stored_before_current_version(store):
+    """Facts stored by an older version (no or an older facts_version marker) refetch on the next update, then
+    not again: the marker, not which items happen to be missing, says what a store holds."""
     from vibetrader.market.events import FakeEvents
+    from vibetrader.market.facts import FACTS_VERSION
     from vibetrader.models import Fact
     from vibetrader.update import run_facts_update
 
-    rev = Fact("RKLB", 1, "revenue_ttm", 9e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "Revenues")
-    ocf = Fact(
-        "RKLB", 1, "operating_cash_flow_ttm", -1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T"
-    )
-    old = FakeEvents(facts={"RKLB": [rev]})
-    run_facts_update(old, store, ["RKLB"], NOW)
-    income = Fact("RKLB", 1, "net_income_ttm", -2e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T")
-    new = FakeEvents(facts={"RKLB": [rev, ocf, income]})
-    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=1)).results[0].ok
-    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
+    def f(item, v=1e8):
+        return Fact("OKLO", 1, item, v, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T")
 
-
-def test_facts_due_when_quarterly_history_missing(store):
-    """Stores fetched before the red-line history items existed refetch on the next update."""
-    from vibetrader.market.events import FakeEvents
-    from vibetrader.models import Fact
-    from vibetrader.update import run_facts_update
-
-    def f(item):
-        return Fact("RKLB", 1, item, 1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "Revenues")
-
-    run_facts_update(FakeEvents(facts={"RKLB": [f("revenue_quarter")]}), store, ["RKLB"], NOW)
-    new = FakeEvents(facts={"RKLB": [f("revenue_quarter"), f("revenue_q1")]})
-    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=1)).results[0].ok
-    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
-
-
-def test_facts_due_when_income_items_missing(store):
-    """Stores fetched before the quality-check items existed refetch on the next update."""
-    from vibetrader.market.events import FakeEvents
-    from vibetrader.models import Fact
-    from vibetrader.update import run_facts_update
-
-    def f(item):
-        return Fact("RKLB", 1, item, 1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T")
-
-    base = [f("revenue_ttm"), f("operating_cash_flow_ttm"), f("revenue_quarter"), f("revenue_q1")]
-    run_facts_update(FakeEvents(facts={"RKLB": base}), store, ["RKLB"], NOW)
-    new = FakeEvents(facts={"RKLB": [*base, f("operating_income_ttm")]})
-    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=1)).results[0].ok
-    assert run_facts_update(new, store, ["RKLB"], NOW + timedelta(days=2)).results == []
-
-
-def test_facts_due_for_pre_revenue_company_without_income_items(store):
-    """A company with no revenue yet (e.g. OKLO) still refetches once for the quality-check items."""
-    from vibetrader.market.events import FakeEvents
-    from vibetrader.models import Fact
-    from vibetrader.update import run_facts_update
-
-    def f(item):
-        return Fact("OKLO", 1, item, 1e8, date(2025, 12, 31), "10-Q", "a1", date(2026, 1, 5), "T")
-
-    run_facts_update(FakeEvents(facts={"OKLO": [f("shares_outstanding"), f("cash")]}), store, ["OKLO"], NOW)
-    new = FakeEvents(facts={"OKLO": [f("shares_outstanding"), f("cash"), f("net_income_ttm")]})
+    run_facts_update(FakeEvents(facts={"OKLO": [f("cash")]}), store, ["OKLO"], NOW)  # no marker: old store
+    new = FakeEvents(facts={"OKLO": [f("cash"), f("facts_version", FACTS_VERSION)]})
     assert run_facts_update(new, store, ["OKLO"], NOW + timedelta(days=1)).results[0].ok
-    assert run_facts_update(new, store, ["OKLO"], NOW + timedelta(days=2)).results == []
+    assert (
+        run_facts_update(new, store, ["OKLO"], NOW + timedelta(days=2)).results == []
+    )  # even with no income
+
+
+def test_facts_not_due_for_foreign_filer_with_no_facts(store):
+    from vibetrader.market.events import FakeEvents
+    from vibetrader.update import run_facts_update
+
+    empty = FakeEvents(facts={"NOK": []})
+    run_facts_update(empty, store, ["NOK"], NOW)
+    assert run_facts_update(empty, store, ["NOK"], NOW + timedelta(days=1)).results == []
 
 
 def _book(tmp_path, body):

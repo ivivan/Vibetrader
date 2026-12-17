@@ -1,5 +1,5 @@
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -771,7 +771,19 @@ def _healthy_facts(tk: str) -> list:
         f("shares_outstanding", 105, date(2026, 1, 31)),
         f("shares_outstanding_5y", 100, date(2021, 1, 31)),
     ]
-    return out + [f(f"revenue_q{i}", 300 if i <= 4 else 200) for i in range(1, 9)]
+    quarter_ends = [date(2025, 12, 31), date(2025, 9, 30), date(2025, 6, 30), date(2025, 3, 31)]
+    quarter_ends += [
+        date(2024, 12, 31),
+        date(2024, 9, 30),
+        date(2024, 6, 30),
+        date(2024, 3, 31),
+        date(2023, 12, 31),
+    ]
+    for i in range(1, 9):  # consecutive quarters: each starts the day after the older one ends
+        start = quarter_ends[i] + timedelta(days=1)
+        v = 300 if i <= 4 else 200
+        out.append(Fact(tk, 1, f"revenue_q{i}", v, quarter_ends[i - 1], "10-Q", "a", end, "Revenues", start))
+    return out
 
 
 def test_quality_from_stored_facts(tmp_path):
@@ -808,3 +820,12 @@ def test_overview_quality_column(tmp_path):
     assert held["AAPL"] == "—（无 SEC 数据）"  # fetched, not a filer in the fake
     watch = ov.watch.set_index("ticker")["quality"]
     assert watch["AMZN"] == "—（无 SEC 数据）"
+
+
+def test_overview_builds_holdings_once(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+    calls = []
+    real = svc.holdings
+    monkeypatch.setattr(svc, "holdings", lambda *a, **k: calls.append(1) or real(*a, **k))
+    svc.overview()
+    assert len(calls) == 1
