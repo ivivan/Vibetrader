@@ -81,6 +81,10 @@ def summary_tab(t: str) -> None:
     lines = guard(lambda: svc.redline_summary(t))
     if lines:
         st.markdown(f"**红线：** {lines}，详见「论文与红线」。")
+    last = svc.latest_day()
+    move = guard(lambda: svc.move_detail(t, last)) if last else None
+    if move:
+        st.markdown("**最近一个交易日：** " + move.replace("$", "\\$"))
 
     c = st.columns([3, 1, 1])
     span = c[0].radio("区间", ["3个月", "6个月", "1年", "全部"], index=2, horizontal=True)
@@ -222,15 +226,8 @@ def news_tab(t: str) -> None:
         st.caption("最近 30 个交易日没有异动。")
     else:
         st.caption("大涨大跌的日子：大盘还是个股原因，以及当天的公司公告（收盘后数据，不含新闻）。")
-        st.dataframe(
-            moves,
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "date": st.column_config.DateColumn("日期"),
-                "move": st.column_config.TextColumn("异动", width="large"),
-            },
-        )
+        bullets = [f"- **{r.date}** {r.move}" for r in moves.itertuples()]
+        st.markdown("\n".join(bullets).replace("$", "\\$"))
 
     st.subheader("财报")
     earnings = svc.earnings_history(t)

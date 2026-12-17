@@ -14,7 +14,7 @@ import pandas as pd
 from vibetrader.analysis import snapshot, technicals
 from vibetrader.analysis.indicators import indicators
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
-from vibetrader.analysis.moves import day_move, describe, move_causes
+from vibetrader.analysis.moves import Cause, DayMove, day_move, describe, move_causes, short_label
 from vibetrader.analysis.quality import QUALITY_ICONS, Measure, measures, quality_summary  # noqa: F401 - icons re-exported for ui/
 from vibetrader.config import (
     BENCHMARKS,
@@ -268,7 +268,7 @@ class Service:
         positions = positions.sort_values("day_pnl", ascending=False, na_position="last").reset_index(
             drop=True
         )
-        positions["move"] = [self.move_line(t, day) for t in positions["ticker"]]
+        positions["move"] = [self.move_cell(t, day) for t in positions["ticker"]]
         warnings = []
         for p in positions.itertuples():
             if p.price_date is None:
@@ -599,7 +599,7 @@ class Service:
                     **cells.get(p.ticker, empty),
                     **lines.get(p.ticker, no_lines),
                     "quality": quality.get(p.ticker, NO_QUALITY),
-                    "move": self.move_line(p.ticker, day),
+                    "move": self.move_cell(p.ticker, day),
                 }
             )
         holdings = (
@@ -628,7 +628,7 @@ class Service:
                     **cells.get(tk, empty),
                     **lines.get(tk, no_lines),
                     "quality": quality.get(tk, NO_QUALITY),
-                    "move": self.move_line(tk, day),
+                    "move": self.move_cell(tk, day),
                 }
             )
         watch = pd.DataFrame(
@@ -718,13 +718,22 @@ class Service:
         return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None
 
     # --- move attribution -------------------------------------------------------------------------------------
-    def move_line(self, ticker: str, day: date) -> str:
-        """One line for a sharp move into `day`: market or own, and what is on record; "—" otherwise."""
+    def _sharp(self, ticker: str, day: date) -> tuple[DayMove, list[Cause]] | None:
         tk = ticker.upper()
         m = day_move(self.store.get_prices([tk, MOVE_BENCHMARK], end=day), tk, day)
         if m is None or not m.sharp:
-            return NO_MOVE
-        return describe(m, self._move_causes(tk, m.prev_day, day))
+            return None
+        return m, self._move_causes(tk, m.prev_day, day)
+
+    def move_cell(self, ticker: str, day: date) -> str:
+        """The short 异动 label for 总览 / 每日复盘, e.g. "个股 -5.7% · 有公告"; "—" on a quiet day."""
+        found = self._sharp(ticker, day)
+        return short_label(*found) if found else NO_MOVE
+
+    def move_detail(self, ticker: str, day: date) -> str | None:
+        """The full plain-sentence text with filing links (Markdown) for the stock page; None on a quiet day."""
+        found = self._sharp(ticker, day)
+        return describe(*found, links=True) if found else None
 
     def _move_causes(self, tk: str, prev: date, day: date) -> list[str]:
         # Form 4s are fetched for red-line stocks only: others simply have no insider cause
@@ -743,7 +752,9 @@ class Service:
         for d in reversed(own):
             m = day_move(prices, tk, d)
             if m is not None and m.sharp:
-                rows.append({"date": d, "move": describe(m, self._move_causes(tk, m.prev_day, d))})
+                rows.append(
+                    {"date": d, "move": describe(m, self._move_causes(tk, m.prev_day, d), links=True)}
+                )
         return pd.DataFrame(rows, columns=["date", "move"])
 
     # --- quality check ----------------------------------------------------------------------------------------
