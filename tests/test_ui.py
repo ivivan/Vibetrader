@@ -323,10 +323,27 @@ def test_redlines_tab_shows_lines(populated, research):
     at = _stock("AAPL")
     assert not at.exception, at.exception
     text = _markdown(at)
-    assert "🔴 **核心产品被禁售**" in text and "（待复核）" in text  # an 8-K came after the 2020 check
-    assert "⚪ **股价高于牛市情景价值**" in text
     assert "测试买入理由" in text and "下一季财报" in text
     assert [h.value for h in at.subheader if h.value in ("过热", "论文破裂")] == ["过热", "论文破裂"]
+    cols = ["状态", "红线", "检验方式", "现在的情况"]
+    tables = [d.value for d in at.dataframe if list(d.value.columns) == cols]
+    assert len(tables) == 2
+    hot, thesis = (t.iloc[0] for t in tables)
+    assert (hot["状态"], hot["红线"], hot["检验方式"]) == (
+        "⚪",
+        "股价高于牛市情景价值",
+        "自动（每次打开重算）",
+    )
+    assert (thesis["状态"], thesis["红线"]) == ("🔴", "核心产品被禁售")
+    assert thesis["检验方式"] == "文字（Claude 核查） · 待复核"  # an 8-K came after the 2020 check
+    assert thesis["现在的情况"] == "2020-01-01 核查：已发生"
+
+
+def test_summary_tab_shows_redline_counts(populated, research):
+    (research / "AAPL").mkdir()
+    (research / "AAPL" / "redlines.yaml").write_text(AAPL_REDLINES, encoding="utf-8")
+    at = _stock("AAPL")
+    assert any("过热 ⚪ 0/1 · 论文 🔴 1/1" in m.value for m in at.markdown)
 
 
 def test_redlines_tab_without_file(populated):
