@@ -1,0 +1,59 @@
+# QBTS 估值参数。数字由以下命令重算：python -m vibetrader.valuation QBTS
+# 2026-12-17 由 proposals/2026-12-17-proposal.md 建立（2026-12-17 本人批准：全部内容）。
+ticker: QBTS
+as_of: 2026-12-17
+model: ev_sales
+target_year: 2030
+price: {value: 8.69, kind: fact, source: "12 月 16 日收盘价（Yahoo，本地数据库）", date: 2026-12-16}
+
+scenarios:
+  bear:
+    revenue: {value: 60M, kind: assumption, source: "2030 年量子业务收入约 6,000 万美元：退火机仍以试点和政府项目为主，门模型系统迟迟没有商业客户（近 12 个月量子收入 1,320 万，10-Q）"}
+    ev_sales: {value: 6, kind: assumption, source: "2030 年仍亏损、增长放缓，按小型硬件公司定价；现金流检验见提案"}
+    segment_revenue: {value: 120M, kind: assumption, source: "Davidson（国防工程服务，2026 年收入预计超过 1 亿美元，已盈利）2030 年约 1.2 亿美元；交易预计 2027 年第一季度完成"}
+    segment_ev_sales: {value: 1.0, kind: assumption, source: "政府技术服务承包商的常见倍数（约 1 倍收入）"}
+    discount_rate: {value: 16%, kind: assumption, source: "量子计算商业化时间高度不确定"}
+    years: {value: 3.5, kind: assumption, source: "从 2026 年 12 月到 2030 年年中"}
+    net_debt: {value: -0.05B, kind: assumption, source: "现金 2.79 亿 + 短期投资 2.24 亿 − 借款 0.40 亿 ≈ 净现金 4.63 亿（2026-09-30，10-Q）；减去 Davidson 收购价（未披露，Wedbush 称全现金，熊市按约 2 亿）和到 2027 年底约 2 亿的现金消耗"}
+    diluted_shares: {value: 430M, kind: assumption, source: "流通股 3.769 亿（2026-11-13，10-Q 封面），熊市再大量增发融资"}
+  base:
+    revenue: {value: 180M, kind: assumption, source: "2030 年量子业务收入约 1.8 亿美元：今年前九个月订单 3,740 万（+611%），未履约订单 3,830 万（+1,221%）；首台门模型系统 12 月 16 日卖给 QuantumCT（1,500 万美元）"}
+    ev_sales: {value: 8, kind: assumption, source: "2030 年仍高速增长的量子计算公司；15 倍需要长期 46%、10 倍需要 31% 的自由现金流率，都不现实，取 8 倍（现金流检验见提案）"}
+    segment_revenue: {value: 130M, kind: assumption, source: "Davidson 2030 年约 1.3 亿美元"}
+    segment_ev_sales: {value: 1.2, kind: assumption, source: "盈利的国防技术服务公司"}
+    discount_rate: {value: 14%, kind: assumption, source: "早期科技公司常用区间"}
+    years: {value: 3.5, kind: assumption, source: "同熊市"}
+    net_debt: {value: -0.18B, kind: assumption, source: "净现金 4.63 亿 − Davidson 约 1.5 亿（假设）− 到 2027 年底约 1.3 亿的现金消耗（近 12 个月经营现金流 −1.27 亿）"}
+    diluted_shares: {value: 400M, kind: assumption, source: "流通股 3.769 亿 + 股权激励（一年约 3,500 万美元）+ 少量增发"}
+  bull:
+    revenue: {value: 450M, kind: assumption, source: "2030 年量子业务收入约 4.5 亿美元：门模型系统开始批量销售，政府（CHIPS 法案最多 1 亿美元资助）与 Davidson 渠道带来国防订单"}
+    ev_sales: {value: 12, kind: assumption, source: "市场按量子计算龙头定价；成功情景下允许较高的长期现金流率（现金流检验见提案）"}
+    segment_revenue: {value: 150M, kind: assumption, source: "Davidson 借量子业务加速增长"}
+    segment_ev_sales: {value: 1.5, kind: assumption, source: "国防技术服务的高端倍数"}
+    discount_rate: {value: 12%, kind: assumption, source: "商业化路径变清晰"}
+    years: {value: 3.5, kind: assumption, source: "同熊市"}
+    net_debt: {value: -0.25B, kind: assumption, source: "CHIPS 资助与客户预付减少消耗"}
+    diluted_shares: {value: 385M, kind: assumption, source: "增发很少"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年量子业务收入（不含 Davidson）超过 5,000 万美元", p: 55%}
+  bull_if: {event: "2028 年底前门模型系统累计签约 5 台以上，且公司实现调整后 EBITDA 为正", p: 25%}
+
+bands:
+  - {high: 1, label: 明显悲观}
+  - {low: 2, high: 4.5, label: 基准区间}
+  - {low: 5, high: 8, label: 需验证区间}
+  - {low: 9, high: 13, label: 牛市定价}
+  - {low: 15, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+notes:
+  conclusion: 首次建立估值。D-Wave 是同时做退火机和门模型两条路线的量子计算公司，收入还很小（近 12 个月 1,320 万美元），一年消耗约 1.3 亿美元现金。12 月宣布收购国防服务公司 Davidson（收入超过 1 亿美元、价格未披露），并卖出首台门模型系统。今年股价从高点下跌约七成，分析师平均目标价约 24 美元，远高于本估值。
+  thesis: 价值 ≈ 量子业务远期收入 × 量子公司倍数 + Davidson 服务业务 + 净现金；量子业务能否在 2030 年前形成规模，是唯一重要的变量
+  rating: hold
+
+narratives:
+  bear: 量子业务停留在试点，2030 年收入约 6,000 万美元；Davidson 稳定但不增长；继续增发。
+  base: 订单持续增长、门模型开始销售，2030 年量子收入约 1.8 亿美元，按约 8 倍收入估值。
+  bull: 门模型批量销售、国防订单放量，2030 年量子收入约 4.5 亿美元，市场按龙头给约 12 倍。

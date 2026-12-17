@@ -1,0 +1,41 @@
+# OKLO 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
+ticker: OKLO
+overheat:
+- text: 股价高于牛市情景价值
+  check:
+    type: price_above_value
+    scenario: bull
+- text: RSI 超过 70 且高于 200 日均线 50% 以上
+  check:
+    type: hot_momentum
+    rsi: 70
+    above_ma200: 0.5
+thesis_broken:
+- text: 一年内流通股数增加超过 30%
+  check:
+    type: share_growth
+    max: 0.3
+- text: 现金只够烧不到 2 年
+  check:
+    type: cash_runway
+    min_years: 2
+- text: 首座 Aurora 投运目标推迟到 2030 年或以后
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 公司目标为 2028–2029 年（2026 年第三季度 10-Q）
+- text: DOE 或 NRC 审批出现重大挫折（申请被拒或要求重新设计）
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: DOE 路径五步已完成两步，没有被拒的记录
+- text: Meta 俄亥俄项目取消
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 项目仍在推进，正在走 PJM 电网接入流程
+watch:
+- Aurora-INL 建设进度与 DOE 剩余三步审批
+- HALEU 燃料供应：Centrus 扩产里程碑
+- ATM 增发规模与季度现金消耗（2026 年指引经营流出 1.2–1.5 亿、资本开支 4–5 亿美元）
+- Meta 等客户是否签订有约束力的建设合同

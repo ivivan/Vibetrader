@@ -1,0 +1,42 @@
+# ORCL 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
+ticker: ORCL
+overheat:
+- text: 股价高于牛市情景价值
+  check:
+    type: price_above_value
+    scenario: bull
+- text: RSI 超过 70 且高于 200 日均线 50% 以上
+  check:
+    type: hot_momentum
+    rsi: 70
+    above_ma200: 0.5
+thesis_broken:
+- text: 一年内流通股数增加超过 12%
+  check:
+    type: share_growth
+    max: 0.12
+- text: 收入同比增长连续两个季度低于 20%
+  check:
+    type: revenue_growth
+    min: 0.2
+    quarters: 2
+- text: FY2027 收入低于 900 亿美元（2027 年 6 月财报）
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 尚未发生：公司 12 月 14 日重申 FY27 收入 900 亿美元以上
+- text: 公司撤回或下调 FY29 自由现金流 300 亿美元以上的目标
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 12 月 14 日财报重申中期目标
+- text: 主要云基础设施客户取消或大幅缩减已签合同（未履约订单季度环比下降超过 10%）
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 未履约订单 6,380 亿美元，同比增加 1,150 亿；本季新签 420 亿
+watch:
+- 季度自由现金流与资本开支：FY27 下半年自由现金流约 −50 亿美元的指引能否兑现
+- 借款总额（2026-11-30 为 1,349 亿美元）与信用评级
+- 云基础设施收入增速（第二季度 +146%）与新签合同
+- 客户预付、客户自带硬件和供应商融资（合计约 1,100 亿美元）的落实

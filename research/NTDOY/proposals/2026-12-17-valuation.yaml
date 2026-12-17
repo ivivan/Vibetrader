@@ -1,0 +1,47 @@
+# NTDOY 估值参数（拟议，首次建立）。数字由以下命令重算：python -m vibetrader.valuation NTDOY --file research/NTDOY/proposals/2026-12-17-valuation.yaml
+# 任天堂是日本公司，财报用日元：全部金额按 1 美元 = 162 日元（2026-12-16，Yahoo JPY=X）换算成美元；股数按 ADR 计（4 份 ADR = 1 股普通股）。
+ticker: NTDOY
+as_of: 2026-12-17
+model: ev_ebitda
+target_year: 2028   # 任天堂财年：2028 财年 = 2027 年 4 月至 2028 年 3 月
+price: {value: 12.73, kind: fact, source: "12 月 16 日 NTDOY 收盘价（Yahoo，本地数据库）", date: 2026-12-16}
+
+scenarios:
+  bear:
+    ebitda: {value: 2.04B, kind: assumption, source: "2028 财年营业利润约 3,300 亿日元（÷162）：Switch 2 第三年销量明显回落、关税退款不再，低于本财年指引 3,700 亿；任天堂折旧很小，用营业利润近似 EBITDA"}
+    ev_ebitda: {value: 12, kind: assumption, source: "游戏主机周期下行时的低端倍数"}
+    net_debt: {value: -11.1B, kind: assumption, source: "无借款；现金与存款 1.554 万亿日元（2026-09-30，第二季度决算）+ 短期投资约 0.37 万亿（第三方数据，未核实），保守取 1.8 万亿日元 ÷162；长期投资有价证券未计入"}
+    diluted_shares: {value: 4.611B, kind: fact, source: "已发行 12.8726 亿股 − 库存股 1.3443 亿股 = 11.528 亿股（2026-06-30）× 4（ADR 比例）"}
+  base:
+    ebitda: {value: 2.47B, kind: assumption, source: "2028 财年营业利润约 4,000 亿日元（÷162）：Switch 2 装机量扩大带动软件，加上电影与授权收入；本财年指引 3,700 亿（2026-11-05 维持）"}
+    ev_ebitda: {value: 16, kind: assumption, source: "任天堂过去十年常见的倍数区间中段"}
+    net_debt: {value: -11.1B, kind: assumption, source: "同熊市"}
+    diluted_shares: {value: 4.611B, kind: fact, source: "同熊市"}
+  bull:
+    ebitda: {value: 2.96B, kind: assumption, source: "2028 财年营业利润约 4,800 亿日元（÷162）：大作集中发售、软件占比继续提高，接近 Switch 1 高峰期的利润水平"}
+    ev_ebitda: {value: 20, kind: assumption, source: "市场按强 IP 平台公司给高端倍数"}
+    net_debt: {value: -11.1B, kind: assumption, source: "同熊市"}
+    diluted_shares: {value: 4.611B, kind: fact, source: "同熊市"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年 5 月发布的 2028 财年指引中，营业利润不低于 3,700 亿日元（本财年指引）", p: 65%}
+  bull_if: {event: "2028 财年营业利润超过 4,500 亿日元，且 Switch 2 累计销量在 2028 年 3 月前超过 6,000 万台", p: 25%}
+
+bands:
+  - {high: 7.5, label: 明显悲观}
+  - {low: 8.5, high: 12, label: 基准区间}
+  - {low: 12.5, high: 14, label: 需验证区间}
+  - {low: 14.5, high: 16, label: 牛市定价}
+  - {low: 17, label: 全面成功}
+
+sensitivity: [ebitda, ev_ebitda]
+
+notes:
+  conclusion: 首次建立估值。任天堂处在 Switch 2 周期的第二年：本财年收入指引下降 11%，营业利润持平（3,700 亿日元），利润增长靠软件占比和关税退款，主机销量同比减少。公司无借款、现金充裕。注意：美元价值还受日元汇率影响，日元每升值 10%，以美元计的价值约上升 10%。
+  thesis: 利润 ≈ 主机装机量 × 每台主机的软件与服务收入 + IP（电影、授权、乐园）收入；价值取决于 Switch 2 周期能走多高、多久
+  rating: hold
+
+narratives:
+  bear: Switch 2 第三年销量明显回落，2028 财年营业利润约 3,300 亿日元；市场按主机周期下行给约 12 倍。
+  base: 装机量扩大带动软件，2028 财年营业利润约 4,000 亿日元；估值约 16 倍，接近过去十年中段。
+  bull: 大作集中、软件占比继续提高，营业利润约 4,800 亿日元；市场按强 IP 平台给约 20 倍。

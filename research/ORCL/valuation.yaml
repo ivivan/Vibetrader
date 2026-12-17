@@ -1,0 +1,47 @@
+# ORCL 估值参数。数字由以下命令重算：python -m vibetrader.valuation ORCL
+# 2026-12-17 由 proposals/2026-12-17-proposal.md 建立（2026-12-17 本人批准：全部内容）。
+ticker: ORCL
+as_of: 2026-12-17
+model: ev_sales
+target_year: 2028   # 甲骨文财年：FY2028 = 2027 年 6 月至 2028 年 5 月
+price: {value: 112.42, kind: fact, source: "12 月 16 日收盘价（Yahoo，本地数据库）", date: 2026-12-16}
+
+scenarios:
+  bear:
+    revenue: {value: 118B, kind: assumption, source: "FY2028 收入约 1,180 亿美元：数据中心交付延后、部分 AI 客户推迟用量，低于分析师一致预期区间下沿（约 1,222 亿）"}
+    ev_sales: {value: 2.5, kind: assumption, source: "市场按资本密集、负债高的云基础设施公司定价，接近 2026 年 12 月股价低点时的水平"}
+    net_debt: {value: 125B, kind: assumption, source: "10-Q（2026-11-30）：借款 1,349 亿（长期 1,249 亿 + 短期 99 亿）− 现金与有价证券 347 亿 ≈ 1,002 亿；熊市加上 FY27 下半年自由现金流 −50 亿、两年股息约 110 亿和超支约 100 亿。经营租赁 378 亿已在利润中扣除，不计入"}
+    diluted_shares: {value: 3.25B, kind: assumption, source: "流通股 31.39 亿（2026-12-10，10-Q 封面）+ 股权激励，熊市再有少量增发"}
+  base:
+    revenue: {value: 130B, kind: consensus, source: "分析师 FY2028 一致预期约 1,290–1,318 亿美元（Yahoo、Simply Wall St）；公司 FY27 指引 900 亿以上、FY30 目标 2,250 亿以上"}
+    ev_sales: {value: 3.75, kind: assumption, source: "云基础设施收入增长 146%，未履约订单 6,380 亿美元提供可见度；但自由现金流到 FY28 下半年才转正，倍数低于传统软件"}
+    net_debt: {value: 110B, kind: assumption, source: "约 1,002 亿，加 FY27 下半年自由现金流约 −50 亿（公司指引）和股息；公司称 FY27–FY30 投资已全部融资完毕"}
+    diluted_shares: {value: 3.19B, kind: assumption, source: "流通股 31.39 亿 + 股权激励（股权激励费用一年约 48 亿美元）"}
+  bull:
+    revenue: {value: 140B, kind: assumption, source: "交付继续提前，FY2028 收入约 1,400 亿美元，接近一致预期上沿（约 1,396 亿）"}
+    ev_sales: {value: 5, kind: assumption, source: "市场重新按 AI 基础设施龙头定价，相信 FY29 自由现金流 300 亿美元以上的目标"}
+    net_debt: {value: 105B, kind: assumption, source: "客户预付款和供应商融资（合同约定超过 1,100 亿美元）抵消更多资本开支"}
+    diluted_shares: {value: 3.17B, kind: assumption, source: "股权激励由回购部分抵消"}
+
+probability_tree:
+  avoid_bear: {event: "FY2027（截至 2027 年 5 月）收入达到 900 亿美元以上，且 FY2028 第一季度（2027 年 6–8 月）云基础设施收入同比增长超过 80%", p: 70%}
+  bull_if: {event: "FY2028 收入超过 1,350 亿美元，且公司继续重申 FY29 自由现金流 300 亿美元以上", p: 25%}
+
+bands:
+  - {high: 55, label: 明显悲观}
+  - {low: 65, high: 125, label: 基准区间}
+  - {low: 130, high: 160, label: 需验证区间}
+  - {low: 165, high: 200, label: 牛市定价}
+  - {low: 210, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+notes:
+  conclusion: 首次建立估值。甲骨文从数据库软件公司转型为 AI 云基础设施公司，云基础设施收入增长 146%，未履约订单 6,380 亿美元；代价是资本开支一年 900 多亿美元、借款 1,349 亿美元，自由现金流要到 FY28 下半年才转正。
+  thesis: 收入 ≈ 云基础设施（AI 训练与推理算力，按合同交付）+ 云应用 + 传统软件许可与支持；价值取决于订单能否按时变成收入，以及巨额投入能否在 FY29 变成正的自由现金流
+  rating: hold
+
+narratives:
+  bear: 数据中心交付延后、AI 客户推迟用量，FY2028 收入约 1,180 亿美元；借款继续增加，市场按约 2.5 倍收入给资本密集型公司定价。
+  base: 按一致预期，FY2028 收入约 1,300 亿美元；自由现金流 FY28 下半年转正，估值约 3.75 倍收入。
+  bull: 交付持续提前，FY2028 收入约 1,400 亿美元，FY29 自由现金流目标可信；市场按 AI 基础设施龙头给约 5 倍收入。

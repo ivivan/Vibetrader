@@ -1,0 +1,59 @@
+# OKLO 估值参数。数字由以下命令重算：python -m vibetrader.valuation OKLO
+# 2026-12-17 由 proposals/2026-12-17-proposal.md 建立（2026-12-17 本人批准：全部内容）。
+ticker: OKLO
+as_of: 2026-12-17
+model: risk_adjusted_revenue
+target_year: 2032
+price: {value: 18.60, kind: fact, source: "12 月 16 日收盘价（Yahoo，本地数据库）", date: 2026-12-16}
+
+scenarios:
+  bear:
+    revenue: {value: 150M, kind: assumption, source: "2032 年收入约 1.5 亿美元：首座 Aurora 延到 2030 年前后，只有一两座在运行，同位素和燃料业务规模小"}
+    ev_sales: {value: 10, kind: assumption, source: "2032 年仍在早期扩张，按高增长电力与核燃料公司的低端倍数"}
+    discount_rate: {value: 16%, kind: assumption, source: "首座电站尚未建成、监管与燃料供应风险高"}
+    years: {value: 5.5, kind: assumption, source: "从 2026 年 12 月到 2032 年年中"}
+    success_rate: {value: 35%, kind: assumption, source: "技术、NRC/DOE 审批、HALEU 燃料和融资都要成功；首座电站目标已从 2028 年放宽到 2028–2029 年（10-Q）"}
+    remaining_cash: {value: 0.8B, kind: assumption, source: "现金与有价证券 31.3 亿美元（2026-09-30，10-Q）减去到商业化前的消耗：经营现金流出一年 1.2–1.5 亿、资本开支一年 4–5 亿（公司 2026 年指引），熊市延期更久、超支"}
+    net_debt: {value: 0, kind: fact, source: "几乎没有借款（10-Q）"}
+    diluted_shares: {value: 260M, kind: assumption, source: "流通股 1.953 亿（2026-11-04，10-Q 封面），熊市继续大量用 ATM 增发融资"}
+  base:
+    revenue: {value: 500M, kind: assumption, source: "2032 年收入约 5 亿美元：首座 Aurora 在 2029 年运行，此后每年新增几座（Meta 俄亥俄项目最多 1.2 GW，但不强制建设），加同位素与燃料收入"}
+    ev_sales: {value: 20, kind: assumption, source: "2032 年仍处于高速扩张期，按长期合同电力与核燃料平台定价"}
+    discount_rate: {value: 14%, kind: assumption, source: "早期项目型公司常用区间"}
+    years: {value: 5.5, kind: assumption, source: "同熊市"}
+    success_rate: {value: 55%, kind: assumption, source: "DOE 审批已完成五步中的两步（NSDA、PDSA）；HALEU 已与 Centrus 签两份供应协议（2029–2031 年交付）"}
+    remaining_cash: {value: 1.3B, kind: assumption, source: "31.3 亿减去约三年消耗（经营与资本开支合计约 6 亿/年）"}
+    net_debt: {value: 0, kind: fact, source: "同熊市"}
+    diluted_shares: {value: 235M, kind: assumption, source: "流通股 1.953 亿 + 股权激励 + 中等规模增发（过去一年股数从 1.56 亿增至 1.95 亿）"}
+  bull:
+    revenue: {value: 1.2B, kind: assumption, source: "2032 年收入约 12 亿美元：首座 2028 年运行，Meta 项目与其他数据中心客户按计划推进，同位素业务放量"}
+    ev_sales: {value: 25, kind: assumption, source: "市场按先进核能龙头给高倍数"}
+    discount_rate: {value: 12%, kind: assumption, source: "首座电站运行后风险明显下降"}
+    years: {value: 5.5, kind: assumption, source: "同熊市"}
+    success_rate: {value: 70%, kind: assumption, source: "关键里程碑按时完成，但不默认 100%"}
+    remaining_cash: {value: 1.6B, kind: assumption, source: "客户预付（如 Meta 预留容量的资金）降低自有资金消耗"}
+    net_debt: {value: 0, kind: fact, source: "同熊市"}
+    diluted_shares: {value: 215M, kind: assumption, source: "增发较少"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年底前首座 Aurora（爱达荷国家实验室）完成核岛主体建设，且公司维持 2028–2029 年投运目标", p: 60%}
+  bull_if: {event: "首座 Aurora 在 2028 年内投运，且 Meta 俄亥俄项目签订有约束力的建设合同", p: 25%}
+
+bands:
+  - {high: 5, label: 明显悲观}
+  - {low: 7, high: 20, label: 基准区间}
+  - {low: 22, high: 35, label: 需验证区间}
+  - {low: 38, high: 60, label: 牛市定价}
+  - {low: 65, label: 全面成功}
+
+sensitivity: [success_rate, revenue]
+
+notes:
+  conclusion: 首次建立估值。Oklo 还没有商业化的电站，价值几乎全部来自 2028 年以后能否建成并复制小型快堆电站。首座电站目标已从 2028 年放宽到 2028–2029 年，UBS 因此把目标价从 80 美元降到 40 美元。现金 31 亿美元足够支撑到首座投运，但会继续增发。
+  thesis: 股权价值 ≈ 远期电站与燃料、同位素收入的价值 × 技术、监管、燃料、融资的综合成功率 + 剩余现金；首座电站投运是最大的分水岭
+  rating: hold
+
+narratives:
+  bear: 首座电站延到 2030 年前后，2032 年收入只有约 1.5 亿美元，成功率 35%，并持续增发。
+  base: 首座 2029 年投运、此后每年新增几座，2032 年收入约 5 亿美元，成功率 55%。
+  bull: 首座 2028 年投运，Meta 与其他客户项目按计划推进，2032 年收入约 12 亿美元，成功率 70%。
