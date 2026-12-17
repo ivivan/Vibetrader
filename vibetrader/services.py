@@ -13,6 +13,8 @@ import pandas as pd
 
 from vibetrader.analysis import snapshot, technicals
 from vibetrader.analysis.indicators import indicators
+from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
+from vibetrader.analysis.moves import day_move, describe, move_causes
 from vibetrader.analysis.quality import QUALITY_ICONS, Measure, measures, quality_summary  # noqa: F401 - icons re-exported for ui/
 from vibetrader.config import (
     BENCHMARKS,
@@ -59,6 +61,7 @@ from vibetrader.update import (
 from vibetrader.valuation import briefing
 from vibetrader.valuation.briefing import ChangesView
 from vibetrader.valuation.engine import Check, ValuationResult, evaluate, fix_share_scale
+from vibetrader.valuation.flip import flip_test
 from vibetrader.valuation.models import MODELS
 from vibetrader.valuation.params import ValuationFile, list_tickers, load_valuation, valuation_path
 from vibetrader.valuation.report import (
@@ -82,6 +85,7 @@ OVERVIEW_COLUMNS = [
     "weight",
     "market_value",
     "day_change_pct",
+    "move",
     "close",
     "unrealized_pct",
     "band",
@@ -95,6 +99,7 @@ OVERVIEW_COLUMNS = [
 WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
 BAD_FILE = "文件有误"
 NO_QUALITY = "—"
+NO_MOVE = "—"
 NO_SEC_QUALITY = "—（无 SEC 数据）"
 QUALITY_TTM_ITEMS = (
     "revenue_ttm",
@@ -148,6 +153,7 @@ class ValuationView:
     model_label: str = ""  # plain name of the model, e.g. 远期 EV/Sales
     tree: list[str] = field(default_factory=list)  # the two events behind the probabilities, plain words
     cash: list[str] = field(default_factory=list)  # cash-flow check lines (a check only), plain words
+    flip: str | None = None  # flip test line (a check only); None when it cannot be computed
 
 
 @dataclass(frozen=True)
@@ -262,6 +268,7 @@ class Service:
         positions = positions.sort_values("day_pnl", ascending=False, na_position="last").reset_index(
             drop=True
         )
+        positions["move"] = [self.move_line(t, day) for t in positions["ticker"]]
         warnings = []
         for p in positions.itertuples():
             if p.price_date is None:
@@ -505,7 +512,14 @@ class Service:
             MODELS[vf.model].label,
             tree_lines(vf, result),
             cash_lines(vf, result),
+            self._flip_line(vf, result),
         )
+
+    def _flip_line(self, vf: ValuationFile, result: ValuationResult) -> str | None:
+        if result.price is None or result.price_date is None:
+            return None
+        flip = flip_test(vf, result.price, result.price_date, self.today())
+        return flip.text if flip else None
 
     def _evaluate(
         self, vf: ValuationFile, tk: str, price: float | None = None
@@ -585,10 +599,13 @@ class Service:
                     **cells.get(p.ticker, empty),
                     **lines.get(p.ticker, no_lines),
                     "quality": quality.get(p.ticker, NO_QUALITY),
+                    "move": self.move_line(p.ticker, day),
                 }
             )
         holdings = (
-            pd.DataFrame(rows, columns=[*h.columns, *empty, *no_lines, "quality"]) if rows else pd.DataFrame()
+            pd.DataFrame(rows, columns=[*h.columns, *empty, *no_lines, "quality", "move"])
+            if rows
+            else pd.DataFrame()
         )
         holdings = (
             holdings.sort_values("market_value", ascending=False, na_position="last").reset_index(drop=True)
@@ -611,10 +628,11 @@ class Service:
                     **cells.get(tk, empty),
                     **lines.get(tk, no_lines),
                     "quality": quality.get(tk, NO_QUALITY),
+                    "move": self.move_line(tk, day),
                 }
             )
         watch = pd.DataFrame(
-            watch_rows, columns=["ticker", "day_change_pct", "close", *empty, *no_lines, "quality"]
+            watch_rows, columns=["ticker", "day_change_pct", "move", "close", *empty, *no_lines, "quality"]
         )
         watch = watch.merge(self.next_earnings(list(watch["ticker"])), on="ticker", how="left")
         return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
@@ -698,6 +716,35 @@ class Service:
         if v.error:
             return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}"
         return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None
+
+    # --- move attribution -------------------------------------------------------------------------------------
+    def move_line(self, ticker: str, day: date) -> str:
+        """One line for a sharp move into `day`: market or own, and what is on record; "—" otherwise."""
+        tk = ticker.upper()
+        m = day_move(self.store.get_prices([tk, MOVE_BENCHMARK], end=day), tk, day)
+        if m is None or not m.sharp:
+            return NO_MOVE
+        return describe(m, self._move_causes(tk, m.prev_day, day))
+
+    def _move_causes(self, tk: str, prev: date, day: date) -> list[str]:
+        # Form 4s are fetched for red-line stocks only: others simply have no insider cause
+        insider = (
+            self.store.get_insider(tk, prev - timedelta(days=30)) if tk in self.redline_tickers() else None
+        )
+        filings = self.store.get_filings([tk], since=prev, until=day)
+        return move_causes(prev, day, self.store.get_earnings([tk]), filings, insider)
+
+    def recent_moves(self, ticker: str, days: int = 30) -> pd.DataFrame:
+        """Sharp moves over the stock's last `days` market days, newest first (columns date, move)."""
+        tk = ticker.upper()
+        prices = self.store.get_prices([tk, MOVE_BENCHMARK])
+        own = sorted(set(prices.loc[prices["ticker"] == tk, "date"]))[-days:]
+        rows = []
+        for d in reversed(own):
+            m = day_move(prices, tk, d)
+            if m is not None and m.sharp:
+                rows.append({"date": d, "move": describe(m, self._move_causes(tk, m.prev_day, d))})
+        return pd.DataFrame(rows, columns=["date", "move"])
 
     # --- quality check ----------------------------------------------------------------------------------------
     def quality(self, ticker: str) -> QualityView:

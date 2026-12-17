@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -23,6 +24,7 @@ BETA_MIN = 60
 BENCHMARK = "QQQ"
 NOT_FOUND = "没有找到公司公告，可能是新闻或行业消息"
 _OPEN, _CLOSE = time(9, 30), time(16, 0)
+_NEW_YORK = ZoneInfo("America/New_York")
 FILING_FORMS = {"8-K", "8-K/A", "10-Q", "10-Q/A", "10-K", "10-K/A"}
 ITEMS_8K = {
     "1.01": "重大合同",
@@ -113,6 +115,12 @@ def filing_name(form: str, items: str | None) -> str:
     return f"{base}{tail}"
 
 
+def _local(when: datetime) -> datetime:
+    """New York wall-clock time without a zone: stored times may carry one, the market hours are local."""
+    when = pd.Timestamp(when).to_pydatetime()
+    return when.astimezone(_NEW_YORK).replace(tzinfo=None) if when.tzinfo else when
+
+
 def _as_date(v) -> date:
     return v if isinstance(v, date) and not isinstance(v, datetime) else pd.Timestamp(v).date()
 
@@ -123,7 +131,10 @@ def move_causes(
     """What the record shows between the previous market close and `day`'s close, in plain Chinese."""
     out: list[str] = []
     start, end = datetime.combine(prev_day, _CLOSE), datetime.combine(day, _CLOSE)
-    for when in sorted(earnings["when"]) if not earnings.empty else []:
+    whens = (
+        [] if earnings.empty else [_local(w) for w in earnings["when"] if w is not None and not pd.isna(w)]
+    )
+    for when in sorted(whens):
         if when.time() == time(0, 0):  # time not announced
             if prev_day <= when.date() <= day:
                 out.append("财报（时间未公布，可能相关）")

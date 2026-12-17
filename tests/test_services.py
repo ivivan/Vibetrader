@@ -829,3 +829,60 @@ def test_overview_builds_holdings_once(tmp_path, monkeypatch):
     monkeypatch.setattr(svc, "holdings", lambda *a, **k: calls.append(1) or real(*a, **k))
     svc.overview()
     assert len(calls) == 1
+
+
+# --- move attribution and flip test ---------------------------------------------------------------------------
+def _dropped(frame: pd.DataFrame, factor: float) -> pd.DataFrame:
+    out = frame.astype({c: float for c in ("open", "high", "low", "close")})
+    for c in ("open", "high", "low", "close"):
+        out.loc[out.index[-1], c] = out[c].iloc[-2] * factor
+    return out
+
+
+def _moves_svc(tmp_path):
+    bars = {**BARS, "NVDA": daily(62), "AAPL": _dropped(BARS["AAPL"], 0.91)}
+    return make_research(tmp_path, provider=FakeProvider(bars))
+
+
+def test_move_line_for_sharp_day(tmp_path):
+    line = _moves_svc(tmp_path).move_line("aapl", TODAY)
+    assert line.startswith("-9.0%") and "个股原因为主" in line
+
+
+def test_move_line_quiet_day(tmp_path):
+    assert _moves_svc(tmp_path).move_line("MSFT", TODAY) == "—"
+
+
+def test_move_line_includes_filing(tmp_path):
+    svc = _moves_svc(tmp_path)
+    svc.store.upsert_filings([_filing("AAPL", "acc-move", TODAY)])
+    assert "8-K：业绩公告" in svc.move_line("AAPL", TODAY)
+
+
+def test_overview_move_column(tmp_path):
+    ov = _moves_svc(tmp_path).overview()
+    assert "move" in OVERVIEW_COLUMNS and "move" in WATCH_COLUMNS
+    assert "个股原因为主" in ov.holdings.set_index("ticker").loc["AAPL", "move"]
+    assert ov.watch.set_index("ticker").loc["AMZN", "move"] == "—"
+
+
+def test_overview_move_column_missing_prices(tmp_path):
+    svc = _moves_svc(tmp_path)
+    (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\nZZZZ,\n", encoding="utf-8")
+    assert svc.overview().watch.set_index("ticker").loc["ZZZZ", "move"] == "—"
+
+
+def test_daily_review_has_move_column(tmp_path):
+    positions = _moves_svc(tmp_path).daily_review(TODAY).positions.set_index("ticker")
+    assert "个股原因为主" in positions.loc["AAPL", "move"] and positions.loc["MSFT", "move"] == "—"
+
+
+def test_recent_moves_lists_sharp_days_newest_first(tmp_path):
+    df = _moves_svc(tmp_path).recent_moves("AAPL")
+    assert list(df.columns) == ["date", "move"] and list(df["date"]) == [TODAY]
+    assert _moves_svc(tmp_path / "b").recent_moves("MSFT").empty
+
+
+def test_valuation_view_has_flip_line(tmp_path):
+    view = make_research(tmp_path).valuation("NVDA")
+    assert "倍数上下浮动 20%" in view.flip

@@ -165,3 +165,10 @@ def test_texts_are_chinese():
         *(filing_name(f, i) for f, i in (("10-Q", ""), ("10-K", ""), ("8-K", "2.02"), ("8-K", "6.03"))),
     ]
     assert all(re.search(r"[一-鿿]", s) for s in outs)
+
+
+def test_timezone_aware_earnings_use_new_york_time():
+    from zoneinfo import ZoneInfo
+
+    utc = datetime(2026, 12, 15, 21, 5, tzinfo=ZoneInfo("UTC"))  # 16:05 in New York: after the close
+    assert move_causes(PREV, DAY, earn(utc), EMPTY_FIL, None) == ["盘后发布财报"]
