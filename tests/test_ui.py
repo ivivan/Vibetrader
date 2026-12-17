@@ -392,3 +392,28 @@ def test_overview_shows_quality_column(populated):
     at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
     assert not at.exception, at.exception
     assert "quality" in at.dataframe[0].value.columns
+
+
+def test_overview_shows_move_column(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert "move" in at.dataframe[0].value.columns
+
+
+def test_daily_shows_move_column(populated):
+    at = AppTest.from_file(str(UI / "views" / "daily.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert any("move" in d.value.columns for d in at.dataframe)
+
+
+def test_news_tab_shows_recent_moves(populated):
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    assert any(h.value == "最近的异动" for h in at.subheader)
+    assert any("最近 30 个交易日没有异动" in c.value for c in at.caption)
+
+
+def test_checks_tab_shows_flip_test(populated):
+    at = _stock("RKLB")
+    assert not at.exception, at.exception
+    assert any(h.value == "翻转测试" for h in at.subheader)

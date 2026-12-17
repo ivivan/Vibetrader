@@ -116,6 +116,13 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   earlier) and `revenue_q1`…`revenue_q10` (newest first; a fourth quarter = year − nine months).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
+- **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design
+  `docs/superpowers/specs/2026-12-17-moves-and-flip-design.md`): sharp = |day change| ≥ max(3%, 1.5 × ATR%) or |own part| ≥ max(3%, 2 × its 60-day std);
+  beta to QQQ over 250 days (≥ 60, else 1); market-led when |change − beta × QQQ| < ½ |change|. Causes only from
+  the record between the previous market close and D's close: earnings (New York time; no time announced → hedged),
+  8-K / 10-Q / 10-K by Chinese names (`moves.ITEMS_8K`), Form 4 open-market sales (red-line stocks only). Shown as
+  异动 on 总览 and 每日复盘 and 最近的异动 in 消息与财报. Flip test: multiples ±20%, `discount_rate` ±2 points →
+  weighted-value range vs price, one line in 检验; never changes the valuation.
 - **Quality check (质量体检)** (`analysis/quality.py`, design `docs/superpowers/specs/2026-12-17-quality-check-design.md`):
   six measures from SEC facts (毛利率, 自由现金流率, 利润含金量, 利息覆盖, 5 年股本变化, 收入增长), fixed standards,
   🟢🟡🔴; ⚪ for missing data, mismatched periods, or profit measures on a loss-maker. Reference only: never changes a
