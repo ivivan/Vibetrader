@@ -1,5 +1,6 @@
 # OKLO 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
 ticker: OKLO
+buy_reason: 小型核电期权：首座 Aurora 2029 年投运、AI 数据中心用电需求（Meta 项目），高风险小仓位。
 overheat:
 - text: 股价高于牛市情景价值
   check:
