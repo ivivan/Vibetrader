@@ -98,6 +98,9 @@ OVERVIEW_LABELS = {
     "weight": st.column_config.NumberColumn("仓位", format="percent"),
     "market_value": st.column_config.NumberColumn("市值", format="dollar"),
     "day_change_pct": st.column_config.NumberColumn("今日", format="percent"),
+    "move": st.column_config.TextColumn(
+        "异动", help="大涨大跌时：大盘还是个股原因，以及当天的公司公告（收盘后数据）"
+    ),
     "close": st.column_config.NumberColumn("现价", format="dollar"),
     "unrealized_pct": st.column_config.NumberColumn("浮动盈亏", format="percent"),
     "band": st.column_config.TextColumn("估值区间"),

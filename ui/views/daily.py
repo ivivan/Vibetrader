@@ -54,6 +54,7 @@ else:
         "shares",
         "close",
         "day_change_pct",
+        "move",
         "day_pnl",
         "market_value",
         "weight",
@@ -69,6 +70,9 @@ else:
             "shares": st.column_config.NumberColumn("股数", format="%.2f"),
             "close": st.column_config.NumberColumn("收盘价", format="dollar"),
             "day_change_pct": st.column_config.NumberColumn("今日涨跌", format="percent"),
+            "move": st.column_config.TextColumn(
+                "异动", help="大涨大跌时：大盘还是个股原因，以及当天的公司公告（收盘后数据）"
+            ),
             "day_pnl": st.column_config.NumberColumn("今日盈亏", format="dollar"),
             "market_value": st.column_config.NumberColumn("市值", format="dollar"),
             "weight": st.column_config.NumberColumn("仓位", format="percent"),

@@ -198,6 +198,10 @@ def checks_tab() -> None:
     st.caption("只作对照，不改变估值：每个情景要值这个价，公司需要长期保持多高的自由现金流率。")
     st.markdown("\n".join(f"- {line}" for line in view.cash) or "—")
 
+    st.subheader("翻转测试")
+    st.caption("只作对照：倍数和折现率小幅变动时，结论是否还成立。")
+    st.markdown(view.flip.replace("$", "\\$") if view.flip else "—")  # "$a–$b" is not a formula
+
     if changes is not None and changes.comparison is not None:
         st.subheader("估值参数与最新财报对照")
         st.caption("参数文件里的股数和净债务，与公司最新财报的数字并排。")
@@ -211,6 +215,22 @@ def news_tab(t: str) -> None:
         st.dataframe(changes.market, hide_index=True)
         if changes.relative:
             st.markdown("\n".join(f"- {line}" for line in changes.relative))
+
+    st.subheader("最近的异动")
+    moves = guard(lambda: svc.recent_moves(t))
+    if moves.empty:
+        st.caption("最近 30 个交易日没有异动。")
+    else:
+        st.caption("大涨大跌的日子：大盘还是个股原因，以及当天的公司公告（收盘后数据，不含新闻）。")
+        st.dataframe(
+            moves,
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "date": st.column_config.DateColumn("日期"),
+                "move": st.column_config.TextColumn("异动", width="large"),
+            },
+        )
 
     st.subheader("财报")
     earnings = svc.earnings_history(t)

@@ -32,8 +32,8 @@ The owner decided:
 | — | holdings.csv instead of a trade log; 按行业 allocation; daily account snapshots | Done, merged (`2026-12-16-holdings-snapshot-design.md`) |
 | — | 每日复盘 day picker starts at the holdings file's newest date | Done, merged |
 | 2 | Thesis and red lines (论文与红线) | Done, merged (`2026-12-16-redlines-design.md`); red lines for all 13 stocks, valuations for NTDOY, UUUU, OKLO, QBTS, ORCL |
-| 3 | Quality check (质量体检) | Built on branch `feat/quality-check` (`2026-12-17-quality-check-design.md`) |
-| 4 | Small checks and move attribution | Later |
+| 3 | Quality check (质量体检) | Done, merged (`2026-12-17-quality-check-design.md`) |
+| 4 | Small checks and move attribution | Built on branch `feat/moves-and-flip` (`2026-12-17-moves-and-flip-design.md`); the r − g check was dropped (it could never fail: the only long-run growth is 3% against a rate of 10-year Treasury + 7 points) |
 
 ### Step 2: thesis and red lines (论文与红线)
 
