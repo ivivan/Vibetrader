@@ -1,5 +1,6 @@
 # ORCL 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
 ticker: ORCL
+buy_reason: AI 云基础设施：未履约订单 6,380 亿美元，云收入增长 146%，买的是订单变成收入的过程。
 overheat:
 - text: 股价高于牛市情景价值
   check:
