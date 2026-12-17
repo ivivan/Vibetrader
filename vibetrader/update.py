@@ -311,7 +311,7 @@ def main() -> None:
     earnings, filings = default_event_providers(settings)
     events = run_events_update(earnings, filings, store, event_tickers([], watchlist), today, datetime.now())
     redline_tickers = list_redline_tickers(settings.research_dir)
-    sec_tickers = sorted({*list_tickers(settings.research_dir), *redline_tickers})
+    sec_tickers = sorted(set(watchlist))  # held, watched, valued and red-lined: all get SEC facts
     facts = run_facts_update(filings, store, sec_tickers, datetime.now())
     insider = run_insider_update(filings, store, redline_tickers, today, datetime.now())
     report = UpdateReport(report.results + events.results + facts.results + insider.results)
