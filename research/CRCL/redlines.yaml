@@ -1,17 +1,21 @@
-# CRCL 论文与红线。自动检验与文字红线由 Claude 起草、经确认后写入；2026-12-16 由 valuation.yaml 的观察清单与失效条件迁移而来，2026-12-17 首次核查全部文字红线；同日按 proposals/2026-12-17-proposal.md 更新观察项。
+# CRCL 论文与红线。自动检验与文字红线由 Claude 起草、经确认后写入；2026-12-16 由 valuation.yaml 的观察清单与失效条件迁移而来，2026-12-17 首次核查全部文字红线；同日按 proposals/2026-12-17-proposal.md 更新观察项。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。
 ticker: CRCL
 overheat:
 - text: 股价高于牛市情景价值
   check: {type: price_above_value, scenario: bull}
 - text: RSI 超过 70 且高于 200 日均线 50% 以上
   check: {type: hot_momentum, rsi: 70, above_ma200: 0.5}
+- text: 股价达到分析师平均目标价，且做空占流通股 2% 以下（市场一致乐观）
+  check: {type: crowd_optimism, above_target: 0.0, max_short: 0.02}
 thesis_broken:
-- text: USDC 流通量跌破 $600 亿并持续一个季度
-  status: {state: ok, checked: 2026-12-17, note: "12 月 10 日当周 USDC 流通量约 683 亿美元，当周净增 12 亿美元，高于 600 亿美元（但低于概率树里 700 亿美元的事件线）"}
+- text: USDC 流通量跌破 $600 亿并持续一个季度（90 天每天都低于）
+  check: {type: stablecoin_supply, coin: USDC, min: 60B, days: 90}
 - text: 监管允许交易平台向稳定币持有人支付收益，导致渠道分成大幅上升
   status: {state: ok, checked: 2026-12-17, note: "CLARITY 法案仍卡在收益条款上，5 月的妥协文本是限制而不是允许平台支付被动收益；没有放开的立法"}
 - text: Coinbase 合作协议重谈，Circle 保留的比例明显下降
   status: {state: ok, checked: 2026-12-17, note: "协议已于 2026 年 8 月按原条款自动续约至 2029 年，经济条款不变，只新增了 Coinbase 未达标时的补救条款"}
+- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次
+  check: {type: estimate_cuts, ratio: 2.0}
 watch:
 - USDC 流通量（Circle 透明度页面每周公布）：12 月上旬约 $683 亿；估值基准为 2027 年均 $750 亿，熊市 $610 亿
 - 储备收益率与 3 个月美债收益率：美联储 2027 年先加后降的路径

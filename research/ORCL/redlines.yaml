@@ -1,4 +1,4 @@
-# ORCL 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
+# ORCL 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。
 ticker: ORCL
 buy_reason: AI 云基础设施：未履约订单 6,380 亿美元，云收入增长 146%，买的是订单变成收入的过程。
 overheat:
@@ -11,6 +11,8 @@ overheat:
     type: hot_momentum
     rsi: 70
     above_ma200: 0.5
+- text: 股价达到分析师平均目标价，且做空占流通股 2% 以下（市场一致乐观）
+  check: {type: crowd_optimism, above_target: 0.0, max_short: 0.02}
 thesis_broken:
 - text: 一年内流通股数增加超过 12%
   check:
@@ -36,6 +38,8 @@ thesis_broken:
     state: ok
     checked: '2026-12-17'
     note: 未履约订单 6,380 亿美元，同比增加 1,150 亿；本季新签 420 亿
+- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次
+  check: {type: estimate_cuts, ratio: 2.0}
 watch:
 - 季度自由现金流与资本开支：FY27 下半年自由现金流约 −50 亿美元的指引能否兑现
 - 借款总额（2026-11-30 为 1,349 亿美元）与信用评级

@@ -1,4 +1,4 @@
-# UUUU 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。
+# UUUU 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。
 ticker: UUUU
 buy_reason: 美国本土稀土和铀供应链：政策支持，稀土加工放量。
 overheat:
@@ -11,6 +11,8 @@ overheat:
     type: hot_momentum
     rsi: 70
     above_ma200: 0.5
+- text: 股价达到分析师平均目标价，且做空占流通股 2% 以下（市场一致乐观）
+  check: {type: crowd_optimism, above_target: 0.0, max_short: 0.02}
 thesis_broken:
 - text: 一年内流通股数增加超过 45%（VAC 对价股约 25% 已计入）
   check:

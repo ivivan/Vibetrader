@@ -1,10 +1,12 @@
-# BE 论文与红线。自动检验与文字红线由 Claude 起草、经确认后写入；2026-12-16 由 valuation.yaml 的观察清单与失效条件迁移而来，2026-12-17 首次核查全部文字红线。
+# BE 论文与红线。自动检验与文字红线由 Claude 起草、经确认后写入；2026-12-16 由 valuation.yaml 的观察清单与失效条件迁移而来，2026-12-17 首次核查全部文字红线。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。
 ticker: BE
 overheat:
 - text: 股价高于牛市情景价值
   check: {type: price_above_value, scenario: bull}
 - text: RSI 超过 70 且高于 200 日均线 50% 以上
   check: {type: hot_momentum, rsi: 70, above_ma200: 0.5}
+- text: 股价达到分析师平均目标价，且做空占流通股 2% 以下（市场一致乐观）
+  check: {type: crowd_optimism, above_target: 0.0, max_short: 0.02}
 thesis_broken:
 - text: 2027 年收入指引中值低于 55 亿美元
   status: {state: ok, checked: 2026-12-17, note: "尚未发生：2027 年指引要到 2027 年 2 月 4 日财报才公布"}
@@ -12,6 +14,8 @@ thesis_broken:
   status: {state: ok, checked: 2026-12-17, note: "未查到客户取消或推迟订单的报道"}
 - text: 为补充营运资金再次大规模发行可转债或股票（超过 10 亿美元）
   status: {state: ok, checked: 2026-12-17, note: "写这条红线之后没有新的发行；最近一次是 2025 年 10 月的 22 亿美元可转债"}
+- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次
+  check: {type: estimate_cuts, ratio: 2.0}
 watch:
 - 2027 年 2 月 4 日财报：2026 年全年收入是否落在 44–46 亿美元，以及 2027 年收入指引
 - 产品毛利率能否保持在 38% 左右（第三季度 GAAP 37.9%），安装业务是否继续亏损
