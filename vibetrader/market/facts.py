@@ -11,7 +11,7 @@ from vibetrader.models import Fact
 FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
 # Raise when parse_company_facts gains items: stores without the current marker refetch once (update._facts_due).
 # 1: quality-check items (income items, share count five years back).
-FACTS_VERSION = 1
+FACTS_VERSION = 2
 
 # item → candidate tag groups; a group's first tag is the main one, the rest (same period) are added to it
 INSTANT = {
@@ -31,6 +31,10 @@ INSTANT = {
         ["ConvertibleNotesPayable", "ConvertibleNotesPayableCurrent"],
     ],
     "minority_interest": [["MinorityInterest"]],
+    "stockholders_equity": [
+        ["StockholdersEquity"],
+        ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+    ],
 }
 # "Revenues" is the total line; contract revenue leaves out e.g. interest earned on reserves, so the total wins a tie
 REVENUE_TAGS = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"]

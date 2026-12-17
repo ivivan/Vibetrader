@@ -2,7 +2,7 @@
 
 Where the project stands and what comes next. Update this file when a step starts or finishes.
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
 
 ## Background: the ai-berkshire follow-up
 
@@ -33,7 +33,8 @@ The owner decided:
 | — | 每日复盘 day picker starts at the holdings file's newest date | Done, merged |
 | 2 | Thesis and red lines (论文与红线) | Done, merged (`2026-12-16-redlines-design.md`); red lines for all 13 stocks, valuations for NTDOY, UUUU, OKLO, QBTS, ORCL |
 | 3 | Quality check (质量体检) | Done, merged (`2026-12-17-quality-check-design.md`) |
-| 4 | Small checks and move attribution | Built on branch `feat/moves-and-flip` (`2026-12-17-moves-and-flip-design.md`); the r − g check was dropped (it could never fail: the only long-run growth is 3% against a rate of 10-year Treasury + 7 points) |
+| 4 | Small checks and move attribution | Done, merged (`2026-12-17-moves-and-flip-design.md`; plain-sentence text and short labels: `2026-12-17-move-text-design.md`); the r − g check was dropped (it could never fail: the only long-run growth is 3% against a rate of 10-year Treasury + 7 points) |
+| 5 | Holding review (持仓复核): the masters' buy/hold/sell idea as fixed rules over price bands and red lines; ROE and debt-years quality measures | Built on branch `feat/holding-review` (`2026-12-17-holding-review-design.md`) |
 
 ### Step 2: thesis and red lines (论文与红线)
 

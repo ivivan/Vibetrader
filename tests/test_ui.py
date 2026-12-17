@@ -377,7 +377,7 @@ def test_quality_tab_shows_measures(populated, tmp_path):
     assert not at.exception, at.exception
     cols = ["状态", "指标", "数值", "标准", "说明"]
     tables = [d.value for d in at.dataframe if list(d.value.columns) == cols]
-    assert len(tables) == 1 and len(tables[0]) == 6
+    assert len(tables) == 1 and len(tables[0]) == 8
     assert tables[0]["指标"].iloc[0] == "毛利率"
     assert any("只作参考，不改变估值和红线。" in c.value for c in at.caption)
 
@@ -417,3 +417,15 @@ def test_checks_tab_shows_flip_test(populated):
     at = _stock("RKLB")
     assert not at.exception, at.exception
     assert any(h.value == "翻转测试" for h in at.subheader)
+
+
+def test_overview_shows_review_column(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert "review" in at.dataframe[0].value.columns
+
+
+def test_summary_tab_shows_review_line(populated):
+    at = _stock("RKLB")  # valued in the fixture
+    assert not at.exception, at.exception
+    assert any(m.value.startswith("**建议：**") for m in at.markdown)

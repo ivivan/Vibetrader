@@ -16,6 +16,7 @@ from vibetrader.analysis.indicators import indicators
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
 from vibetrader.analysis.moves import Cause, DayMove, day_move, describe, move_causes, short_label
 from vibetrader.analysis.quality import QUALITY_ICONS, Measure, measures, quality_summary  # noqa: F401 - icons re-exported for ui/
+from vibetrader.analysis.review import Verdict, verdict
 from vibetrader.config import (
     BENCHMARKS,
     MARKET_SERIES,
@@ -94,6 +95,7 @@ OVERVIEW_COLUMNS = [
     "overheat",
     "thesis",
     "quality",
+    "review",
     *NEXT_EARNINGS_COLUMNS,
 ]
 WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
@@ -545,20 +547,22 @@ class Service:
         return result, facts
 
     # --- stock-centred views --------------------------------------------------------------------------------
-    def _valuation_cells(self, tk: str) -> tuple[dict, str | None]:
-        """Band, weighted value and its gap to the price for the overview; a note instead when the file is bad."""
+    def _valuation_cells(self, tk: str) -> tuple[dict, str | None, ValuationResult | str]:
+        """Band, weighted value and its gap to the price for the overview; a note instead when the file is bad.
+        Also the result itself (or the file's error), so the holding review needs no second evaluation."""
         nan = float("nan")
         try:
             vf = load_valuation(valuation_path(Path(self.settings.research_dir), tk))
         except ValueError as e:  # ValuationError names the file and the field
-            return {"band": BAD_FILE, "weighted": nan, "weighted_vs_price": nan}, f"{tk} 的估值文件有误：{e}"
+            cells = {"band": BAD_FILE, "weighted": nan, "weighted_vs_price": nan}
+            return cells, f"{tk} 的估值文件有误：{e}", str(e)
         r, _ = self._evaluate(vf, tk)
         weighted = nan if r.weighted is None else r.weighted
         if r.price_from_file:  # no stored close: no gap next to a missing price; the band is the file price's
             band = f"{r.band}（按参数文件价格）" if r.band else r.band
-            return {"band": band, "weighted": weighted, "weighted_vs_price": nan}, None
+            return {"band": band, "weighted": weighted, "weighted_vs_price": nan}, None, r
         gap = weighted / r.price - 1 if r.price and not math.isnan(weighted) else nan
-        return {"band": r.band, "weighted": weighted, "weighted_vs_price": gap}, None
+        return {"band": r.band, "weighted": weighted, "weighted_vs_price": gap}, None, r
 
     def overview(self) -> Overview:
         """Open positions by weight and the other stocks the app knows, with their valuation at a glance."""
@@ -572,19 +576,23 @@ class Service:
         account = account_value(book, prices, day) if book.holdings or book.cash else None
         notes: list[str] = []
         valued = self.valuation_tickers()
-        cells = {}
+        cells, results = {}, {}
         for tk in valued:
-            cells[tk], note = self._valuation_cells(tk)
+            cells[tk], note, results[tk] = self._valuation_cells(tk)
             if note:
                 notes.append(note)
         empty = {"band": None, "weighted": float("nan"), "weighted_vs_price": float("nan")}
-        lines = {}
+        lines, views = {}, {}
         for tk in self.redline_tickers():
-            lines[tk], note = self._redline_cells(tk)
+            lines[tk], note, views[tk] = self._redline_cells(tk)
             if note:
                 notes.append(note)
         no_lines = {"overheat": NO_REDLINES, "thesis": NO_REDLINES}
         quality = {tk: self._quality_cell(tk) for tk in self._sec_tickers()}  # no price work
+
+        def review(tk: str, held: bool, move: str) -> str:
+            q = quality.get(tk, NO_QUALITY)
+            return self._verdict(tk, held, results.get(tk), views.get(tk), q, move).label
 
         h = self.holdings(day)
         rows = []
@@ -593,17 +601,19 @@ class Service:
                 notes.append(f"{p.ticker} 没有价格数据")
             elif p.stale:
                 notes.append(f"{p.ticker} 的最新价格是 {p.price_date} 的")
+            move = self.move_cell(p.ticker, day)
             rows.append(
                 {
                     **p._asdict(),
                     **cells.get(p.ticker, empty),
                     **lines.get(p.ticker, no_lines),
                     "quality": quality.get(p.ticker, NO_QUALITY),
-                    "move": self.move_cell(p.ticker, day),
+                    "move": move,
+                    "review": review(p.ticker, True, move),
                 }
             )
         holdings = (
-            pd.DataFrame(rows, columns=[*h.columns, *empty, *no_lines, "quality", "move"])
+            pd.DataFrame(rows, columns=[*h.columns, *empty, *no_lines, "quality", "move", "review"])
             if rows
             else pd.DataFrame()
         )
@@ -620,6 +630,7 @@ class Service:
             s = self._closes(tk, day)
             prev = s.iloc[-2] if len(s) >= 2 else float("nan")
             close = close if pdate is not None else float("nan")
+            move = self.move_cell(tk, day)
             watch_rows.append(
                 {
                     "ticker": tk,
@@ -628,11 +639,13 @@ class Service:
                     **cells.get(tk, empty),
                     **lines.get(tk, no_lines),
                     "quality": quality.get(tk, NO_QUALITY),
-                    "move": self.move_cell(tk, day),
+                    "move": move,
+                    "review": review(tk, False, move),
                 }
             )
         watch = pd.DataFrame(
-            watch_rows, columns=["ticker", "day_change_pct", "move", "close", *empty, *no_lines, "quality"]
+            watch_rows,
+            columns=["ticker", "day_change_pct", "move", "close", *empty, *no_lines, "quality", "review"],
         )
         watch = watch.merge(self.next_earnings(list(watch["ticker"])), on="ticker", how="left")
         return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
@@ -708,14 +721,52 @@ class Service:
             return None
         return f"过热 {summary(v.overheat)} · 论文 {summary(v.thesis_broken)}"
 
-    def _redline_cells(self, tk: str) -> tuple[dict, str | None]:
-        """The two overview cells (过热, 论文), or 文件有误 and a note."""
+    def _redline_cells(self, tk: str) -> tuple[dict, str | None, RedLinesView | None]:
+        """The two overview cells (过热, 论文), or 文件有误 and a note; also the view for the holding review."""
         v = self.redlines(tk)
         if v is None:
-            return {"overheat": NO_REDLINES, "thesis": NO_REDLINES}, None
+            return {"overheat": NO_REDLINES, "thesis": NO_REDLINES}, None, None
         if v.error:
-            return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}"
-        return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None
+            return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}", v
+        return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None, v
+
+    # --- holding review ---------------------------------------------------------------------------------------
+    def _verdict(
+        self,
+        tk: str,
+        held: bool,
+        valuation: ValuationResult | str | None,
+        view: RedLinesView | None,
+        quality_cell: str,
+        move_cell: str,
+    ) -> Verdict:
+        lines = None if view is None else view.error or [*view.overheat, *view.thesis_broken]
+        extra = []
+        if quality_cell == NO_SEC_QUALITY:
+            extra.append("没有 SEC 财报数据")
+        elif quality_cell != NO_QUALITY:
+            extra.append(f"质量体检 {quality_cell}")
+        if move_cell != NO_MOVE:
+            extra.append(f"异动：{move_cell}")
+        if view is not None and view.buy_reason:
+            extra.append(f"买入理由：{view.buy_reason}")
+        return verdict(held, valuation, lines, extra)
+
+    def review(self, ticker: str) -> Verdict:
+        """持仓复核: 可以加仓 / 继续持有 / 考虑减仓 (watched: 可以买入 / 继续观察 / 暂不买入) with its reasons."""
+        tk = ticker.upper()
+        valuation: ValuationResult | str | None = None
+        if tk in self.valuation_tickers():
+            try:
+                vf = load_valuation(valuation_path(Path(self.settings.research_dir), tk))
+                valuation, _ = self._evaluate(vf, tk)
+            except ValueError as e:
+                valuation = str(e)
+        day = self.latest_day()
+        h = self.holdings(day) if day is not None else pd.DataFrame()
+        held = not h.empty and tk in set(h["ticker"])
+        move = self.move_cell(tk, day) if day is not None else NO_MOVE
+        return self._verdict(tk, held, valuation, self.redlines(tk), self._quality_cell(tk), move)
 
     # --- move attribution -------------------------------------------------------------------------------------
     def _sharp(self, ticker: str, day: date) -> tuple[DayMove, list[Cause]] | None:
@@ -759,7 +810,7 @@ class Service:
 
     # --- quality check ----------------------------------------------------------------------------------------
     def quality(self, ticker: str) -> QualityView:
-        """The six fundamentals measures from stored SEC facts, or why there are none. Reference only."""
+        """The eight fundamentals measures from stored SEC facts, or why there are none. Reference only."""
         tk = ticker.upper()
         facts = facts_by_item(self.store.get_facts(tk))
         if not facts:

@@ -356,3 +356,16 @@ def test_facts_carry_a_version_marker():
 
 def test_no_version_marker_without_us_gaap_facts():
     assert parse_company_facts("X", {"cik": 1, "facts": {"ifrs-full": {}}}) == []
+
+
+def test_stockholders_equity_with_fallback_tag():
+    row = {"end": "2026-06-30", "val": 7e8, "accn": "x", "form": "10-Q", "filed": "2026-08-08"}
+    tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+    doc = _doc(revenue=_year(1000), extra={tag: [row]})
+    assert facts_by_item(parse_company_facts("X", doc))["stockholders_equity"].value == 7e8
+
+
+def test_facts_version_is_two():
+    from vibetrader.market.facts import FACTS_VERSION
+
+    assert FACTS_VERSION == 2

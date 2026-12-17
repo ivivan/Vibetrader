@@ -81,6 +81,11 @@ def summary_tab(t: str) -> None:
     lines = guard(lambda: svc.redline_summary(t))
     if lines:
         st.markdown(f"**红线：** {lines}，详见「论文与红线」。")
+    review = guard(lambda: svc.review(t))
+    if review:
+        st.markdown(f"**建议：** {review.label} — {review.reasons[0]}".replace("$", "\\$"))
+        if len(review.reasons) > 1:
+            st.markdown("\n".join(f"- {r}" for r in review.reasons[1:]).replace("$", "\\$"))
     last = svc.latest_day()
     move = guard(lambda: svc.move_detail(t, last)) if last else None
     if move:
