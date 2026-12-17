@@ -311,6 +311,17 @@ def evaluate(
         except ValueError:
             values[name] = math.nan  # reported by _input_checks
     complete = all(math.isfinite(v) for v in values.values())
+    for name in SCENARIOS:
+        if math.isfinite(values[name]):
+            inputs = vf.inputs(name)
+            if values[name] * inputs["diluted_shares"] + inputs["net_debt"] <= 0:
+                checks.append(
+                    Check(
+                        "warning",
+                        f"{SCENARIO_LABELS[name]}：企业价值为负或为零，倍数在这里没有意义；"
+                        "这个情景的价值只剩净现金",
+                    )
+                )
     if complete and not values["bear"] <= values["base"] <= values["bull"]:
         checks.append(Check("warning", "情景价值没有按 熊市 ≤ 基准 ≤ 牛市 排列"))
 

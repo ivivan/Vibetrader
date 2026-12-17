@@ -375,3 +375,33 @@ def test_small_real_share_count_is_kept(vf):
     )
     facts = {"diluted_shares": _fact("diluted_shares", 968_000)}
     assert fix_share_scale(small, facts)["diluted_shares"].value == 968_000
+
+
+def _yield_file(tmp_path, model="yield_ebitda", bear_costs="1.2B", costs_field=True, multiple="ev_ebitda: 15"):
+    def case(costs):
+        c = f" operating_costs: {costs}," if costs_field else ""
+        return (
+            f"{{balance: 70B, yield_rate: 3.5%, payout_share: 70%, other_income: 0.2B,{c}"
+            f" {multiple}, net_debt: -1.8B, diluted_shares: 277M}}"
+        )
+
+    f = tmp_path / "valuation.yaml"
+    f.write_text(
+        f"ticker: CRCL\nas_of: 2026-12-17\nmodel: {model}\nscenarios:\n"
+        f"  bear: {case(bear_costs)}\n  base: {case('0.6B')}\n  bull: {case('0.5B')}\n",
+        encoding="utf-8",
+    )
+    return load_valuation(f)
+
+
+def test_negative_enterprise_value_warns(tmp_path):
+    # bear EBITDA = 70B × 3.5% × 30% + 0.2B − 1.2B = −0.265B → EV < 0; base/bull positive
+    r = evaluate(_yield_file(tmp_path), 40.0, date(2026, 12, 16), date(2026, 12, 17))
+    hits = [m for m in _levels(r, "warning") if "企业价值为负" in m]
+    assert len(hits) == 1 and hits[0].startswith("熊市")
+
+
+def test_missing_inputs_do_not_trigger_the_ev_warning(vf):
+    del vf.scenarios["bear"]["revenue"]
+    r = evaluate(vf, 72.0, date(2026, 9, 22), TODAY)
+    assert not any("企业价值为负" in m for m in _levels(r, "warning"))
