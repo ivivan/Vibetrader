@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -10,7 +11,7 @@ from vibetrader.config import Settings
 from vibetrader.market.events import FakeEvents
 from vibetrader.market.provider import FakeProvider
 from vibetrader.models import EarningsEvent, Filing, LedgerError, Split
-from vibetrader.services import BAD_FILE, OVERVIEW_COLUMNS, WATCH_COLUMNS, Service
+from vibetrader.services import BAD_FILE, OVERVIEW_COLUMNS, RISK_COLUMNS, WATCH_COLUMNS, Service
 
 TODAY = date(2026, 1, 9)
 HEADER = "ticker,shares,avg_cost,sector,account,updated,note\n"
@@ -946,3 +947,51 @@ def test_overview_evaluates_once(tmp_path, monkeypatch):
     )
     svc.overview()
     assert calls and len(calls) == len(set(calls))
+
+
+# --- risk board -------------------------------------------------------------------------------------------------
+def _noisy(base: float, seed: int) -> pd.DataFrame:
+    frame = daily(base)
+    r = np.random.default_rng(seed).normal(0, 0.02, len(frame))
+    closes = base * np.cumprod(1 + r)
+    return frame.assign(open=closes, high=closes, low=closes, close=closes)
+
+
+def _risk_svc(tmp_path):
+    bars = {**BARS, "AAPL": _noisy(100, 3), "MSFT": _noisy(200, 2), "QQQ": _noisy(300, 3)}  # AAPL follows QQQ
+    return make(tmp_path, provider=FakeProvider(bars))
+
+
+def test_risk_table_rows_and_columns(tmp_path):
+    v = _risk_svc(tmp_path).risk()
+    assert list(v.table.columns) == RISK_COLUMNS and sorted(v.table["ticker"]) == ["AAPL", "MSFT"]
+    assert v.table["market_value"].is_monotonic_decreasing
+    assert (v.table["daily_sd"] > 0).all() and (v.table["month_sd"] > v.table["daily_sd"]).all()
+
+
+def test_risk_summary_sentences(tmp_path):
+    v = _risk_svc(tmp_path).risk()
+    assert v.summary[0].startswith("QQQ 跌 5% → 账户约 −$")
+    assert v.summary[1].startswith("2 只股票，走势上分成 ")
+
+
+def test_risk_missing_price(tmp_path):
+    svc = make(tmp_path, holdings=[*HOLDINGS, "ZZZZ,1,10,科技,broker-a,2026-01-02,"])
+    v = svc.risk()
+    row = v.table.set_index("ticker").loc["ZZZZ"]
+    assert math.isnan(row["daily_sd"]) and v.summary[0] == "有持仓缺少价格，暂不计算账户合计。"
+
+
+def test_risk_no_holdings(tmp_path):
+    v = make(tmp_path, holdings=["CASH,100,,现金,broker-a,,"]).risk()
+    assert v.table.empty and v.notes == ["没有持仓"]
+
+
+def test_risk_summary_when_account_would_gain(tmp_path):
+    # an inverse fund: moves against QQQ, so a QQQ fall is a gain
+    q = _noisy(300, 3)
+    inverse = q.assign(**{c: 600 - q[c] for c in ("open", "high", "low", "close")})
+    bars = {**BARS, "QQQ": q, "SQQQ": inverse}
+    svc = make(tmp_path, holdings=["SQQQ,100,10,对冲,broker-a,2026-01-02,"], provider=FakeProvider(bars))
+    first = svc.risk().summary[0]
+    assert first.startswith("QQQ 跌 5% → 账户约 +$") and "−" not in first.split("→")[1]

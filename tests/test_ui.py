@@ -13,7 +13,7 @@ from vibetrader.models import EarningsEvent, Filing
 from vibetrader.services import Service
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-PAGES = ["overview.py", "stock.py", "daily.py", "status.py"]
+PAGES = ["overview.py", "stock.py", "daily.py", "status.py", "risk.py"]
 FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
 HEADER = "ticker,shares,avg_cost,sector,account,updated,note\n"
 TODAY = date.today()
@@ -429,3 +429,21 @@ def test_summary_tab_shows_review_line(populated):
     at = _stock("RKLB")  # valued in the fixture
     assert not at.exception, at.exception
     assert any(m.value.startswith("**建议：**") for m in at.markdown)
+
+
+def test_risk_page_shows_table(populated):
+    at = AppTest.from_file(str(UI / "views" / "risk.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert at.title[0].value == "风险"
+    assert any("daily_sd" in d.value.columns for d in at.dataframe)
+
+
+def test_navigation_has_risk_page():
+    assert 'title="风险"' in (UI / "streamlit_app.py").read_text(encoding="utf-8")
+
+
+def test_risk_page_before_first_update_says_no_prices(tmp_path, monkeypatch):
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD, update=False)))
+    at = AppTest.from_file(str(UI / "views" / "risk.py")).run(timeout=30)
+    assert not at.exception
+    assert [i.value for i in at.info] == ["还没有价格数据。打开「数据状态」页，点击「更新价格」。"]
