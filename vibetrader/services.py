@@ -13,6 +13,7 @@ import pandas as pd
 
 from vibetrader.analysis import snapshot, technicals
 from vibetrader.analysis.indicators import indicators
+from vibetrader.analysis.quality import QUALITY_ICONS, Measure, measures, quality_summary  # noqa: F401 - icons re-exported for ui/
 from vibetrader.config import (
     BENCHMARKS,
     MARKET_SERIES,
@@ -88,11 +89,20 @@ OVERVIEW_COLUMNS = [
     "weighted_vs_price",
     "overheat",
     "thesis",
+    "quality",
     *NEXT_EARNINGS_COLUMNS,
 ]
 WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
 BAD_FILE = "文件有误"
-NO_VALUATION_FACTS = "只有建立了估值文件或红线文件的股票才会获取 SEC 财报数据。"
+NO_QUALITY = "—"
+NO_SEC_QUALITY = "—（无 SEC 数据）"
+QUALITY_TTM_ITEMS = (
+    "revenue_ttm",
+    "gross_profit_ttm",
+    "operating_income_ttm",
+    "net_income_ttm",
+    "operating_cash_flow_ttm",
+)
 NO_REDLINES = "—（未写）"
 REVIEW_FORMS = ("10-Q", "10-K", "8-K", "10-Q/A", "10-K/A", "8-K/A")
 FILING_VIEW_COLUMNS = ["filed", "ticker", "form", "description", "url", "accession"]
@@ -138,6 +148,15 @@ class ValuationView:
     model_label: str = ""  # plain name of the model, e.g. 远期 EV/Sales
     tree: list[str] = field(default_factory=list)  # the two events behind the probabilities, plain words
     cash: list[str] = field(default_factory=list)  # cash-flow check lines (a check only), plain words
+
+
+@dataclass(frozen=True)
+class QualityView:
+    ticker: str
+    measures: list[Measure]  # empty when reason is set
+    as_of: date | None  # newest period among the 12-month items used
+    form: str | None  # that fact's form, e.g. 10-Q
+    reason: str | None  # why there is no check, in plain Chinese
 
 
 @dataclass
@@ -199,6 +218,10 @@ class Service:
     def _tracked(self) -> list[str]:
         """Watchlist plus stocks with a valuation or red-lines file: all get prices and events."""
         return list(dict.fromkeys([*self._watchlist(), *self.valuation_tickers(), *self.redline_tickers()]))
+
+    def _sec_tickers(self) -> list[str]:
+        """Every company the app knows gets SEC facts: held, valued, red-lined and watched."""
+        return sorted({*self._held(), *self._tracked()})
 
     # --- dates --------------------------------------------------------------------------------------------
     def trading_days(self) -> list[date]:
@@ -437,8 +460,7 @@ class Service:
         events = run_events_update(
             earnings, filings, self.store, self._event_tickers(), today, datetime.now()
         )
-        sec_tickers = sorted({*self.valuation_tickers(), *self.redline_tickers()})
-        facts = run_facts_update(filings, self.store, sec_tickers, datetime.now())
+        facts = run_facts_update(filings, self.store, self._sec_tickers(), datetime.now())
         insider = run_insider_update(filings, self.store, self.redline_tickers(), today, datetime.now())
         record_account_snapshot(self.store, self._raw_book())
         return UpdateReport(report.results + events.results + facts.results + insider.results)
@@ -548,6 +570,7 @@ class Service:
             if note:
                 notes.append(note)
         no_lines = {"overheat": NO_REDLINES, "thesis": NO_REDLINES}
+        quality = {tk: self._quality_cell(tk) for tk in self._sec_tickers()}  # no price work
 
         h = self.holdings(day)
         rows = []
@@ -556,11 +579,16 @@ class Service:
                 notes.append(f"{p.ticker} 没有价格数据")
             elif p.stale:
                 notes.append(f"{p.ticker} 的最新价格是 {p.price_date} 的")
-            rows.append({**p._asdict(), **cells.get(p.ticker, empty), **lines.get(p.ticker, no_lines)})
+            rows.append(
+                {
+                    **p._asdict(),
+                    **cells.get(p.ticker, empty),
+                    **lines.get(p.ticker, no_lines),
+                    "quality": quality.get(p.ticker, NO_QUALITY),
+                }
+            )
         holdings = (
-            pd.DataFrame(rows, columns=list(h.columns) + list(empty) + list(no_lines))
-            if rows
-            else pd.DataFrame()
+            pd.DataFrame(rows, columns=[*h.columns, *empty, *no_lines, "quality"]) if rows else pd.DataFrame()
         )
         holdings = (
             holdings.sort_values("market_value", ascending=False, na_position="last").reset_index(drop=True)
@@ -582,9 +610,12 @@ class Service:
                     "close": close,
                     **cells.get(tk, empty),
                     **lines.get(tk, no_lines),
+                    "quality": quality.get(tk, NO_QUALITY),
                 }
             )
-        watch = pd.DataFrame(watch_rows, columns=["ticker", "day_change_pct", "close", *empty, *no_lines])
+        watch = pd.DataFrame(
+            watch_rows, columns=["ticker", "day_change_pct", "close", *empty, *no_lines, "quality"]
+        )
         watch = watch.merge(self.next_earnings(list(watch["ticker"])), on="ticker", how="left")
         return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
 
@@ -668,6 +699,30 @@ class Service:
             return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}"
         return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None
 
+    # --- quality check ----------------------------------------------------------------------------------------
+    def quality(self, ticker: str) -> QualityView:
+        """The six fundamentals measures from stored SEC facts, or why there are none. Reference only."""
+        tk = ticker.upper()
+        facts = facts_by_item(self.store.get_facts(tk))
+        if not facts:
+            return QualityView(tk, [], None, None, self._facts_note(tk))
+        used = [facts[i] for i in QUALITY_TTM_ITEMS if i in facts]
+        newest = max(used, key=lambda f: f.period_end) if used else None
+        return QualityView(
+            tk,
+            measures(facts),
+            newest.period_end if newest else None,
+            newest.form if newest else None,
+            None,
+        )
+
+    def _quality_cell(self, tk: str) -> str:
+        """The overview cell: e.g. "🟡 3/5"; no facts after a fetch → no SEC data; never fetched → "—"."""
+        facts = facts_by_item(self.store.get_facts(tk))
+        if facts:
+            return quality_summary(measures(facts))
+        return NO_SEC_QUALITY if self.store.last_ok_fetch(f"{tk} facts") else NO_QUALITY
+
     def universe(self) -> list[str]:
         """Every ticker with a stock page: held (largest first), valued, then watched."""
         held: list[str] = []
@@ -683,8 +738,7 @@ class Service:
         tk = ticker.upper()
         facts = facts_by_item(self.store.get_facts(tk))
         if not facts:
-            fetched = {*self.valuation_tickers(), *self.redline_tickers()}
-            return None, NO_VALUATION_FACTS if tk not in fetched else self._facts_note(tk)
+            return None, self._facts_note(tk)
         try:
             facts = fix_share_scale(
                 load_valuation(valuation_path(Path(self.settings.research_dir), tk)), facts
@@ -769,6 +823,8 @@ class Service:
         st = self.store.fetch_status()
         row = st[st["ticker"] == f"{ticker} facts"]
         if not row.empty:
+            if "no US-GAAP facts" in row["message"].iloc[0]:
+                return f"{ticker} 没有 SEC 财报数据：外国公司按国际会计准则报送，本工具不读取。"
             if "not an SEC filer" in row["message"].iloc[0]:
                 return f"{ticker} 没有 SEC 财报数据：它不是 SEC 申报公司（基金、外国发行人或代码有误）。"
             return f"{ticker} 的 SEC 财报数据获取失败，详见数据状态页。"

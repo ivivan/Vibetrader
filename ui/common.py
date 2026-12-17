@@ -105,6 +105,7 @@ OVERVIEW_LABELS = {
     "weighted_vs_price": st.column_config.NumberColumn("相对现价", format="percent"),
     "overheat": st.column_config.TextColumn("过热", help="过热红线：最差状态与已越过/总数"),
     "thesis": st.column_config.TextColumn("论文", help="论文破裂红线：最差状态与已越过/总数"),
+    "quality": st.column_config.TextColumn("质量", help="质量体检：绿色指标数/适用指标数（只作参考）"),
     "next_earnings": st.column_config.DateColumn("下次财报"),
     "earnings_timing": st.column_config.TextColumn("时间"),
     "days_to_earnings": st.column_config.NumberColumn("距今天数", format="%d"),

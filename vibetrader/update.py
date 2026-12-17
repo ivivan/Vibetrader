@@ -26,6 +26,7 @@ from vibetrader.market.events import (
     SecFilings,
     YahooEarnings,
 )
+from vibetrader.market.facts import FACTS_VERSION
 from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
 from vibetrader.models import Trade
@@ -172,15 +173,14 @@ PERIODIC_FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
 
 
 def _facts_due(store: PriceStore, ticker: str, now: datetime) -> bool:
-    """Never fetched, a 10-Q/10-K since the last fetch, a month old, or items added since (cash flow, quarterly history)."""
+    """Never fetched, a 10-Q/10-K since the last fetch, a month old, or stored by an older parser version."""
     last = store.last_ok_fetch(f"{ticker} facts")
     if last is None or now - last > timedelta(days=FACTS_REFRESH_DAYS):
         return True
-    items = {f.item for f in store.get_facts(ticker)}
-    if "revenue_ttm" in items and "operating_cash_flow_ttm" not in items:
-        return True  # fetched before the cash-flow items existed
-    if "revenue_quarter" in items and "revenue_q1" not in items:
-        return True  # fetched before the quarterly history (red lines) existed
+    stored = store.get_facts(ticker)
+    version = next((f.value for f in stored if f.item == "facts_version"), 0)
+    if stored and version < FACTS_VERSION:
+        return True  # written by an older parser: refetch once for the items added since
     filings = store.get_filings([ticker])
     periodic = filings[filings["form"].isin(PERIODIC_FORMS)] if not filings.empty else filings
     return not periodic.empty and max(periodic["filed"]) >= last.date()
@@ -309,7 +309,7 @@ def main() -> None:
     earnings, filings = default_event_providers(settings)
     events = run_events_update(earnings, filings, store, event_tickers([], watchlist), today, datetime.now())
     redline_tickers = list_redline_tickers(settings.research_dir)
-    sec_tickers = sorted({*list_tickers(settings.research_dir), *redline_tickers})
+    sec_tickers = sorted(set(watchlist))  # held, watched, valued and red-lined: all get SEC facts
     facts = run_facts_update(filings, store, sec_tickers, datetime.now())
     insider = run_insider_update(filings, store, redline_tickers, today, datetime.now())
     report = UpdateReport(report.results + events.results + facts.results + insider.results)

@@ -31,6 +31,7 @@ def test_items_found(facts):
         "operating_cash_flow_ttm",
         "capex_ttm",
         "sbc_ttm",
+        "facts_version",
     }
     assert all(f.ticker == "RKLB" and f.cik == 1819994 for f in facts.values())
 
@@ -187,12 +188,14 @@ def _rev(start: str, end: str, val: float, form: str = "10-Q") -> dict:
     return {"start": start, "end": end, "val": val, "accn": f"a-{end}", "form": form, "filed": end}
 
 
-def _doc(covers=(), revenue=()) -> dict:
+def _doc(covers=(), revenue=(), extra=None) -> dict:
+    gaap = {"Revenues": {"units": {"USD": list(revenue)}}}
+    gaap.update({tag: {"units": {"USD": list(rows)}} for tag, rows in (extra or {}).items()})
     return {
         "cik": 1,
         "facts": {
             "dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": list(covers)}}},
-            "us-gaap": {"Revenues": {"units": {"USD": list(revenue)}}},
+            "us-gaap": gaap,
         },
     }
 
@@ -252,3 +255,104 @@ def test_at_most_ten_quarters():
     f = facts_by_item(parse_company_facts("X", _doc(revenue=rows)))
     assert "revenue_q10" in f and "revenue_q11" not in f
     assert f["revenue_q1"].period_end == date(2026, 12, 31)
+
+
+# --- quality check items -----------------------------------------------------------------------------------
+def _year(v: float) -> list[dict]:
+    return [_rev("2025-01-01", "2025-12-31", v, "10-K")]
+
+
+def test_income_items_ttm():
+    doc = _doc(
+        revenue=_year(1000),
+        extra={
+            "GrossProfit": _year(400),
+            "CostOfRevenue": _year(600),
+            "OperatingIncomeLoss": _year(150),
+            "NetIncomeLoss": _year(100),
+            "InterestExpense": _year(30),
+        },
+    )
+    f = facts_by_item(parse_company_facts("X", doc))
+    items = (
+        "gross_profit_ttm",
+        "cost_of_revenue_ttm",
+        "operating_income_ttm",
+        "net_income_ttm",
+        "interest_expense_ttm",
+    )
+    assert [f[k].value for k in items] == [400, 600, 150, 100, 30]
+
+
+def test_interest_expense_fallback_tag():
+    doc = _doc(extra={"InterestExpenseNonoperating": _year(12)})
+    assert facts_by_item(parse_company_facts("X", doc))["interest_expense_ttm"].value == 12
+
+
+def test_cost_of_goods_fallback_tag():
+    doc = _doc(extra={"CostOfGoodsAndServicesSold": _year(70)})
+    assert facts_by_item(parse_company_facts("X", doc))["cost_of_revenue_ttm"].value == 70
+
+
+def _quarterly_covers(first: int, last: int, val) -> list[dict]:
+    """One cover page per quarter; val(year, month) gives the share count."""
+    return [
+        _cover(f"{y}-{m:02d}-28", val(y, m), f"c{y}{m}")
+        for y in range(first, last + 1)
+        for m in (2, 5, 8, 11)
+    ]
+
+
+def test_share_count_five_years_earlier():
+    doc = _doc(covers=_quarterly_covers(2019, 2026, lambda y, m: 100 + (y - 2019)))
+    f = facts_by_item(parse_company_facts("X", doc))
+    age = (date(2026, 11, 28) - f["shares_outstanding_5y"].period_end).days
+    assert 4.5 * 365 <= age <= 5.5 * 365
+    assert "shares_history_break" not in f
+
+
+def test_share_history_restarts_after_split():
+    covers = _quarterly_covers(2019, 2026, lambda y, m: 50 if (y, m) < (2022, 8) else 1000 + y)
+    f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
+    assert f["shares_outstanding_5y"].period_end == date(2022, 8, 28)
+    assert f["shares_history_break"].period_end == date(2022, 8, 28)
+    assert f["shares_history_break"].value == pytest.approx((1000 + 2022) / 50)
+
+
+def test_reverse_split_also_restarts():
+    covers = _quarterly_covers(2019, 2026, lambda y, m: 1000 if y < 2023 else 100)
+    f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
+    assert f["shares_outstanding_5y"].period_end == date(2023, 2, 28)
+
+
+def test_share_history_under_two_years_after_jump_absent():
+    covers = _quarterly_covers(2019, 2026, lambda y, m: 40 if y < 2025 else 400)  # SPAC-like jump
+    f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
+    assert "shares_outstanding_5y" not in f and "shares_history_break" in f
+
+
+def test_capex_falls_back_to_productive_assets_tag():
+    doc = _doc(
+        extra={
+            "PaymentsToAcquirePropertyPlantAndEquipment": [_rev("2016-01-01", "2016-12-31", 5, "10-K")],
+            "PaymentsToAcquireProductiveAssets": _year(90),  # e.g. Amazon since 2017
+        }
+    )
+    assert facts_by_item(parse_company_facts("X", doc))["capex_ttm"].value == 90
+
+
+def test_old_jump_outside_window_not_reported():
+    covers = [_cover("2005-02-28", 100, "old"), *_quarterly_covers(2019, 2026, lambda y, m: 1000 + y)]
+    f = facts_by_item(parse_company_facts("X", _doc(covers=covers)))
+    assert "shares_history_break" not in f and "shares_outstanding_5y" in f
+
+
+def test_facts_carry_a_version_marker():
+    from vibetrader.market.facts import FACTS_VERSION
+
+    f = facts_by_item(parse_company_facts("X", _doc(revenue=_year(1000))))
+    assert f["facts_version"].value == FACTS_VERSION
+
+
+def test_no_version_marker_without_us_gaap_facts():
+    assert parse_company_facts("X", {"cik": 1, "facts": {"ifrs-full": {}}}) == []

@@ -139,7 +139,7 @@ def _stock(t):
     return at.run(timeout=30)
 
 
-TABS = ["概况", "估值", "检验", "消息与财报", "论文与红线"]
+TABS = ["概况", "估值", "检验", "消息与财报", "论文与红线", "质量体检"]
 
 
 @pytest.mark.parametrize(
@@ -156,7 +156,7 @@ def test_stock_page_without_valuation_says_so(populated):
     at = _stock("AAPL")
     assert not at.exception, at.exception
     assert any("还没有估值文件" in i.value for i in at.info)
-    assert any("只有建立了估值文件" in c.value for c in at.caption)
+    assert any("SEC 财报数据" in c.value for c in at.caption)
     assert any(m.label == "持股" for m in at.metric)
 
 
@@ -369,3 +369,26 @@ def test_overview_has_redline_columns(populated):
     held = at.dataframe[0].value
     assert {"overheat", "thesis"} <= set(held.columns)
     assert held.set_index("ticker").loc["AAPL", "overheat"] == "—（未写）"
+
+
+def test_quality_tab_shows_measures(populated, tmp_path):
+    _seed_facts(tmp_path)
+    at = _stock("RKLB")
+    assert not at.exception, at.exception
+    cols = ["状态", "指标", "数值", "标准", "说明"]
+    tables = [d.value for d in at.dataframe if list(d.value.columns) == cols]
+    assert len(tables) == 1 and len(tables[0]) == 6
+    assert tables[0]["指标"].iloc[0] == "毛利率"
+    assert any("只作参考，不改变估值和红线。" in c.value for c in at.caption)
+
+
+def test_quality_tab_without_facts(populated):
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    assert any("SEC 财报数据" in i.value for i in at.info)
+
+
+def test_overview_shows_quality_column(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert "quality" in at.dataframe[0].value.columns

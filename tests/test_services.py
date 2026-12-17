@@ -1,5 +1,5 @@
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -10,7 +10,7 @@ from vibetrader.config import Settings
 from vibetrader.market.events import FakeEvents
 from vibetrader.market.provider import FakeProvider
 from vibetrader.models import EarningsEvent, Filing, LedgerError, Split
-from vibetrader.services import BAD_FILE, NO_VALUATION_FACTS, OVERVIEW_COLUMNS, WATCH_COLUMNS, Service
+from vibetrader.services import BAD_FILE, OVERVIEW_COLUMNS, WATCH_COLUMNS, Service
 
 TODAY = date(2026, 1, 9)
 HEADER = "ticker,shares,avg_cost,sector,account,updated,note\n"
@@ -360,11 +360,11 @@ def test_file_ticker_must_match_folder(tmp_path):
     assert any(c.level == "error" and "NVDX" in c.message for c in view.result.checks)
 
 
-def test_update_fetches_facts_for_valuation_tickers_only(tmp_path):
+def test_update_fetches_facts_for_every_known_ticker(tmp_path):
     svc = make_research(tmp_path)
     st = svc.data_status().set_index("ticker")
     assert st.loc["NVDA facts", "kind"] == "facts"
-    assert "AAPL facts" not in st.index and "AMZN facts" not in st.index
+    assert {"AAPL facts", "MSFT facts", "AMZN facts"} <= set(st.index)  # held and watched too
 
 
 def test_valuation_shows_facts_and_reality(tmp_path):
@@ -594,14 +594,16 @@ def test_universe_order_and_dedup(tmp_path):
 
 
 def test_facts_without_valuation_file_explains(tmp_path):
-    table, note = make_research(tmp_path).facts("AAPL")
-    assert table is None and note == NO_VALUATION_FACTS
+    svc = make_research(tmp_path)
+    table, note = svc.facts("AAPL")
+    assert table is None and note == svc._facts_note("AAPL")
+    assert "不是 SEC 申报公司" in note  # the fake provider has no facts for AAPL
 
 
 def test_facts_with_valuation_file_uses_facts_note(tmp_path):
     svc = make_research(tmp_path)
     table, note = svc.facts("nvda")
-    assert table is None and note == svc._facts_note("NVDA") != NO_VALUATION_FACTS
+    assert table is None and note == svc._facts_note("NVDA")
 
 
 def test_overview_gap_is_nan_when_only_the_file_price_exists(tmp_path):
@@ -724,8 +726,7 @@ def test_update_fetches_facts_and_insider_for_redline_tickers(tmp_path):
     assert svc.redline_tickers() == ["MSFT"]
     assert [f.item for f in svc.store.get_facts("MSFT")] == ["cash"]
     assert svc.store.last_ok_fetch("MSFT insider") is not None
-    assert svc.facts("AAPL")[1] == NO_VALUATION_FACTS
-    assert "红线文件" in NO_VALUATION_FACTS
+    assert svc.facts("AAPL")[1] == svc._facts_note("AAPL")
 
 
 def test_briefing_lists_written_red_lines(tmp_path):
@@ -747,3 +748,84 @@ def test_briefing_without_redlines_file(tmp_path):
     from vibetrader.valuation.briefing import render_briefing
 
     assert "还没有红线文件。" in render_briefing(make_research(tmp_path).changes("NVDA"))
+
+
+# --- quality check ------------------------------------------------------------------------------------------
+def _healthy_facts(tk: str) -> list:
+    from vibetrader.models import Fact
+
+    end = date(2025, 12, 31)
+
+    def f(item, v, when=end):
+        return Fact(tk, 1, item, v, when, "10-Q", "a", date(2026, 1, 5), "Tag")
+
+    out = [
+        f("revenue_ttm", 1000),
+        f("gross_profit_ttm", 500),
+        f("operating_cash_flow_ttm", 200),
+        f("capex_ttm", 50),
+        f("sbc_ttm", 20),
+        f("net_income_ttm", 150),
+        f("operating_income_ttm", 180),
+        f("interest_expense_ttm", 10),
+        f("shares_outstanding", 105, date(2026, 1, 31)),
+        f("shares_outstanding_5y", 100, date(2021, 1, 31)),
+    ]
+    quarter_ends = [date(2025, 12, 31), date(2025, 9, 30), date(2025, 6, 30), date(2025, 3, 31)]
+    quarter_ends += [
+        date(2024, 12, 31),
+        date(2024, 9, 30),
+        date(2024, 6, 30),
+        date(2024, 3, 31),
+        date(2023, 12, 31),
+    ]
+    for i in range(1, 9):  # consecutive quarters: each starts the day after the older one ends
+        start = quarter_ends[i] + timedelta(days=1)
+        v = 300 if i <= 4 else 200
+        out.append(Fact(tk, 1, f"revenue_q{i}", v, quarter_ends[i - 1], "10-Q", "a", end, "Revenues", start))
+    return out
+
+
+def test_quality_from_stored_facts(tmp_path):
+    svc = make_research(tmp_path)
+    svc.store.replace_facts("MSFT", _healthy_facts("MSFT"))
+    q = svc.quality("msft")
+    assert q.reason is None and len(q.measures) == 6
+    assert (q.as_of, q.form) == (date(2025, 12, 31), "10-Q")
+
+
+def test_quality_foreign_filer_says_no_sec_data(tmp_path):
+    svc = make_research(tmp_path)
+    svc.store.replace_facts("NOK", [])
+    svc.store.log_fetch("NOK facts", True, "no US-GAAP facts (foreign filer or no XBRL data)", datetime.now())
+    q = svc.quality("NOK")
+    assert q.measures == [] and "没有 SEC 财报数据" in q.reason and "失败" not in q.reason
+
+
+def test_quality_not_fetched_yet(tmp_path):
+    q = make_research(tmp_path).quality("ZZZZ")
+    assert q.measures == [] and "还没有" in q.reason
+
+
+def test_overview_quality_column(tmp_path):
+    svc = make_research(tmp_path)
+    svc.store.replace_facts("MSFT", _healthy_facts("MSFT"))
+    svc.store.log_fetch(
+        "AMZN facts", True, "no US-GAAP facts (foreign filer or no XBRL data)", datetime.now()
+    )
+    ov = svc.overview()
+    assert "quality" in OVERVIEW_COLUMNS and "quality" in WATCH_COLUMNS
+    held = ov.holdings.set_index("ticker")["quality"]
+    assert held["MSFT"] == "🟢 6/6"
+    assert held["AAPL"] == "—（无 SEC 数据）"  # fetched, not a filer in the fake
+    watch = ov.watch.set_index("ticker")["quality"]
+    assert watch["AMZN"] == "—（无 SEC 数据）"
+
+
+def test_overview_builds_holdings_once(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+    calls = []
+    real = svc.holdings
+    monkeypatch.setattr(svc, "holdings", lambda *a, **k: calls.append(1) or real(*a, **k))
+    svc.overview()
+    assert len(calls) == 1

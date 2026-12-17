@@ -116,12 +116,19 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   earlier) and `revenue_q1`…`revenue_q10` (newest first; a fourth quarter = year − nine months).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
+- **Quality check (质量体检)** (`analysis/quality.py`, design `docs/superpowers/specs/2026-12-17-quality-check-design.md`):
+  six measures from SEC facts (毛利率, 自由现金流率, 利润含金量, 利息覆盖, 5 年股本变化, 收入增长), fixed standards,
+  🟢🟡🔴; ⚪ for missing data, mismatched periods, or profit measures on a loss-maker. Reference only: never changes a
+  valuation or red line. `Service.quality()` → 个股 tab 质量体检; 总览 column 质量 (`quality_summary`, e.g. `🟡 3/5`).
+  Cover-page share counts aren't split-adjusted: after a ×1.8 jump between two covers (split, reverse split, SPAC
+  listing) the share history restarts (`shares_history_break`); under 2 years left → no five-year share change.
 - **SEC company facts** (`market/facts.py`, step 2): XBRL companyfacts → latest value per item (shares, cash,
   short-term investments, debt, minority interest, quarterly and 12-month revenue, 12-month operating cash flow,
   capex and stock-based pay) with form, filing and tag.
   Fallback tags: the newest period wins, the preferred tag on a tie. Revenue prefers `Revenues` (the total) over contract revenue, which
-  leaves out e.g. a stablecoin issuer's reserve interest. Fetched only for valuation and red-line tickers, after
-  filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, or 30 days old). Facts are
+  leaves out e.g. a stablecoin issuer's reserve interest. Fetched for every known ticker (held, valued,
+  red-lined, watched), after filings, and only when due (`update._facts_due`: never fetched, a newer 10-Q/10-K, 30 days old, or
+  stored by an older parser: raise `facts.FACTS_VERSION` when adding items so every store refetches once). Facts are
   shown beside the valuation and feed the engine's reality check (`evaluate(..., facts=)`: yearly revenue
   growth needed, share-count change vs today; warning above 40%/yr). Facts never edit the YAML.
 - The owner is not a finance expert: no new settings or required inputs; plain-language labels on facts/checks.
