@@ -84,9 +84,12 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   `research/<TICKER>/valuation.yaml` (bear/base/bull inputs, bands, watch list, narrative) → `params.load_valuation`
   → `engine.evaluate` against the latest stored close (none → the file's price, flagged) → `report.render_report`.
   All arithmetic is Python; narrative comes only from the file. Models A `ev_ebitda`, A′ `yield_ebitda`
-  (EBITDA built from balance × yield × (1 − payout) + other income − costs, e.g. CRCL), B `ev_sales` (optional
+  (EBITDA built from balance × yield × (1 − payout) + other income − costs, e.g. CRCL), A″ `yield_gross_profit`
+  (same drivers, valued on gross profit × `ev_gross_profit`; optional `operating_costs` only gives an EBITDA line and a
+  loss warning), B `ev_sales` (optional
   `segment_*` second business at its own multiple, e.g. RKLB + Iridium), C `risk_adjusted_revenue`; implied expectation
-  solves inputs that enter linearly. Optional `probability_tree` (avoid_bear, bull_if: event + p) gives the
+  solves inputs that enter linearly. Any scenario whose
+  enterprise value is ≤ 0 (value ≤ net cash per share) gets a warning: the multiple means nothing there. Optional `probability_tree` (avoid_bear, bull_if: event + p) gives the
   probabilities (bear = 1 − p₁, bull = p₁p₂). `valuation/cashcheck.py`: per scenario, the lasting free-cash-flow margin
   the value requires (check only; revenue models; growth fades to 3% over 10 years; warning above 25%). The owner's reports are
   `reports/<date>-valuation.md`; generated ones are `<date>-recompute.md` (never overwrite the owner's).
