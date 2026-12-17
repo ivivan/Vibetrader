@@ -377,7 +377,9 @@ def test_small_real_share_count_is_kept(vf):
     assert fix_share_scale(small, facts)["diluted_shares"].value == 968_000
 
 
-def _yield_file(tmp_path, model="yield_ebitda", bear_costs="1.2B", costs_field=True, multiple="ev_ebitda: 15"):
+def _yield_file(
+    tmp_path, model="yield_ebitda", bear_costs="1.2B", costs_field=True, multiple="ev_ebitda: 15"
+):
     def case(costs):
         c = f" operating_costs: {costs}," if costs_field else ""
         return (
@@ -405,3 +407,19 @@ def test_missing_inputs_do_not_trigger_the_ev_warning(vf):
     del vf.scenarios["bear"]["revenue"]
     r = evaluate(vf, 72.0, date(2026, 9, 22), TODAY)
     assert not any("企业价值为负" in m for m in _levels(r, "warning"))
+
+
+def test_gross_profit_model_warns_when_costs_exceed_gross_profit(tmp_path):
+    vf = _yield_file(tmp_path, model="yield_gross_profit", multiple="ev_gross_profit: 6")
+    r = evaluate(vf, 40.0, date(2026, 12, 16), date(2026, 12, 17))
+    assert not _levels(r, "error")
+    hits = [m for m in _levels(r, "warning") if "按假设会亏损" in m]
+    assert len(hits) == 1 and hits[0].startswith("熊市")
+    assert not any("企业价值为负" in m for m in _levels(r, "warning"))  # gross profit is positive
+
+
+def test_gross_profit_model_without_costs_is_silent(tmp_path):
+    vf = _yield_file(tmp_path, model="yield_gross_profit", costs_field=False, multiple="ev_gross_profit: 6")
+    r = evaluate(vf, 40.0, date(2026, 12, 16), date(2026, 12, 17))
+    assert not _levels(r, "error")
+    assert not any("亏损" in m or "不会用到" in m for m in _levels(r, "warning"))

@@ -15,7 +15,7 @@ from typing import Literal
 from vibetrader.valuation.engine import evaluate
 from vibetrader.valuation.params import ValuationError, ValuationFile
 
-MULTIPLE_INPUTS = ("ev_sales", "ev_ebitda", "segment_ev_sales")
+MULTIPLE_INPUTS = ("ev_sales", "ev_ebitda", "ev_gross_profit", "segment_ev_sales")
 RATE_INPUT = "discount_rate"
 MULTIPLE_SHIFT = 0.20
 RATE_SHIFT = 0.02

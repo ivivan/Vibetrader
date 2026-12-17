@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-MODEL_NAMES = ("ev_ebitda", "yield_ebitda", "ev_sales", "risk_adjusted_revenue")
+MODEL_NAMES = ("ev_ebitda", "yield_ebitda", "yield_gross_profit", "ev_sales", "risk_adjusted_revenue")
 SCENARIOS = ("bear", "base", "bull")
 SCENARIO_LABELS = {"bear": "熊市", "base": "基准", "bull": "牛市"}  # names used in Chinese text
 KINDS = ("fact", "guidance", "consensus", "assumption")

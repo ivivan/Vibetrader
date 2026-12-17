@@ -324,3 +324,32 @@ def test_report_points_to_redlines(vf):
     md = render_report(vf, evaluate(vf, 72.0, DAY, DAY))
     assert "观察项与证伪条件见 `redlines.yaml`（论文与红线）。" in md
     assert vf.watch[0] not in md
+
+
+def test_gross_profit_multiple_label_and_ebitda_line(tmp_path):
+    from vibetrader.valuation.engine import evaluate
+    from vibetrader.valuation.params import load_valuation
+    from vibetrader.valuation.report import INPUT_LABELS
+
+    assert INPUT_LABELS["ev_gross_profit"] == "毛利倍数" and fmt_input("ev_gross_profit", 12) == "12.0×"
+
+    def write(costs: bool):
+        c = " operating_costs: 0.6B," if costs else ""
+        case = (
+            f"{{balance: 70B, yield_rate: 3.5%, payout_share: 70%, other_income: 0.2B,{c}"
+            " ev_gross_profit: 6, net_debt: -1.8B, diluted_shares: 277M}"
+        )
+        f = tmp_path / "valuation.yaml"
+        f.write_text(
+            "ticker: CRCL\nas_of: 2026-12-17\nmodel: yield_gross_profit\nscenarios:\n"
+            f"  bear: {case}\n  base: {case}\n  bull: {case}\n",
+            encoding="utf-8",
+        )
+        vf = load_valuation(f)
+        return render_report(vf, evaluate(vf, 40.0, date(2026, 12, 16), date(2026, 12, 17)))
+
+    text = write(True)
+    # EBITDA = 70B × 3.5% × 30% + 0.2B − 0.6B = 0.335B
+    assert "扣除运营成本后的 EBITDA（只作对照）：熊市 $335.0M · 基准 $335.0M · 牛市 $335.0M" in text
+    assert "毛利倍数" in text
+    assert "EBITDA（只作对照）" not in write(False)
