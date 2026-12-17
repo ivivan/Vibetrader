@@ -995,3 +995,27 @@ def test_risk_summary_when_account_would_gain(tmp_path):
     svc = make(tmp_path, holdings=["SQQQ,100,10,对冲,broker-a,2026-01-02,"], provider=FakeProvider(bars))
     first = svc.risk().summary[0]
     assert first.startswith("QQQ 跌 5% → 账户约 +$") and "−" not in first.split("→")[1]
+
+
+def _from_returns(base: float, r) -> pd.DataFrame:
+    frame = daily(base)
+    closes = base * np.cumprod(1 + r[: len(frame)])
+    return frame.assign(open=closes, high=closes, low=closes, close=closes)
+
+
+def test_risk_table_marks_groups(tmp_path):
+    rng = np.random.default_rng(7)
+    n = len(daily(1))
+    q, theme = rng.normal(0, 0.01, n), rng.normal(0, 0.02, n)
+    bars = {
+        **BARS,
+        "QQQ": _from_returns(300, q),
+        "AAPL": _from_returns(100, q + theme + rng.normal(0, 0.004, n)),
+        "MSFT": _from_returns(200, q + theme + rng.normal(0, 0.004, n)),
+        "AMZN": _from_returns(50, q + rng.normal(0, 0.02, n)),
+    }
+    holdings = [*HOLDINGS, "AMZN,10,40,电商,broker-a,2026-01-02,"]
+    v = make(tmp_path, holdings=holdings, provider=FakeProvider(bars)).risk()
+    group = v.table.set_index("ticker")["group"]
+    assert group["AAPL"] == group["MSFT"] == "🔵 第 1 组" and group["AMZN"] == "单独"
+    assert v.groups == [("🔵 第 1 组", ["AAPL", "MSFT"], pytest.approx(v.groups[0][2]))]

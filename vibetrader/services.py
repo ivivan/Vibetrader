@@ -102,6 +102,7 @@ OVERVIEW_COLUMNS = [
 ]
 RISK_COLUMNS = [
     "ticker",
+    "group",
     "market_value",
     "daily_sd",
     "month_sd",
@@ -113,6 +114,8 @@ RISK_COLUMNS = [
     "own_share",
     "beta",
 ]
+GROUP_MARKS = ["🔵", "🟠", "🟣", "🟤", "🟡", "⚫"]  # colour + number, never colour alone
+SOLO = "单独"
 TIMING_ZH = {"before open": "盘前", "after close": "盘后", "during market": "盘中"}
 WATCH_COLUMNS = [c for c in OVERVIEW_COLUMNS if c not in ("weight", "market_value", "unrealized_pct")]
 BAD_FILE = "文件有误"
@@ -190,7 +193,7 @@ class RiskView:
     day: date | None
     table: pd.DataFrame  # RISK_COLUMNS, held stocks, largest position first
     summary: list[str]  # plain Chinese sentences
-    groups: list[tuple[list[str], float]]  # tickers and their average correlation
+    groups: list[tuple[str, list[str], float]]  # label (e.g. "🔵 第 1 组"), tickers, average correlation
     notes: list[str]
 
 
@@ -783,6 +786,7 @@ class Service:
             rows.append(
                 {
                     "ticker": p.ticker,
+                    "group": SOLO,
                     "market_value": p.market_value,
                     "daily_sd": sd,
                     "month_sd": month,
@@ -813,8 +817,15 @@ class Service:
             unmeasured = int(table["beta"].isna().sum())
             if unmeasured:
                 first += f"（{unmeasured} 只股票上市不久，按与大盘同幅度估算）"
-        groups, short, count = own_groups({tk: c for tk, c in closes.items() if not c.empty}, market)
+        found, short, count = own_groups({tk: c for tk, c in closes.items() if not c.empty}, market)
+        groups = [
+            (f"{GROUP_MARKS[i % len(GROUP_MARKS)]} 第 {i + 1} 组", members, corr)
+            for i, (members, corr) in enumerate(found)
+        ]
+        for label, members, _ in groups:
+            table.loc[table["ticker"].isin(members), "group"] = label
         no_prices = [tk for tk, c in closes.items() if c.empty]
+        table.loc[table["ticker"].isin([*short, *no_prices]), "group"] = "—"
         count += len(no_prices)
         notes = [f"{tk} 历史太短，未参与分组" for tk in [*short, *no_prices]]
         summary = [first, f"{len(tickers)} 只股票，走势上分成 {count} 组"]
