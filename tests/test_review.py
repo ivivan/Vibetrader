@@ -72,8 +72,17 @@ def test_unreadable_valuation_gives_no_verdict():
     assert verdict(True, bad, []).kind is None
 
 
+def test_capped_verdict_headline_says_why():
+    r = verdict(True, _v("基准区间", 18.6, 18.17), None).reasons
+    assert (
+        r[0]
+        == "现价 $18.60 在「基准区间」，相当于加权价值的 1.02 倍：只需要基准情景兑现，但红线还不能全部确认，所以先继续持有。"
+    )
+    assert "只需要基准情景兑现。" not in r[0]
+
+
 def test_unchecked_red_lines_cap_add_at_hold():
-    assert verdict(True, _v("基准区间"), None).reasons[1] == "没有红线文件"
+    assert verdict(True, _v("基准区间"), None).reasons[1] == "还没有写红线，无法确认没有越线"
     assert verdict(True, _v("基准区间"), "坏了").kind == "hold"
     v = verdict(True, _v("基准区间"), [_line("unknown", "现金够用两年")])
     assert v.kind == "hold" and "无法检查红线：现金够用两年" in v.reasons

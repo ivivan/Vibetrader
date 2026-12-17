@@ -165,6 +165,8 @@ def _debt_years(f: dict[str, Fact]) -> Measure:
         return _unknown(label, std, say, "没有找到借款数据。")
     if debt.value <= 0:
         return Measure(label, "ok", "无借款", std, f"{say}没有有息负债。")
+    if debt.period_end < ni.period_end:  # a tag no longer reported: the debt may be repaid or filed elsewhere
+        return _unknown(label, std, say, "最新的借款数据比利润早很多，可能已经还清或换了科目。")
     if not _same_period(ni, debt):
         return _unknown(label, std, say, MISMATCH)
     x = debt.value / ni.value

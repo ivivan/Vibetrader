@@ -67,12 +67,15 @@ def _band_kind(band: str) -> tuple[VerdictKind, bool]:
     return "hold", False
 
 
-def _band_reason(v: ValuationResult, kind: VerdictKind) -> str:
+CAPPED = "只需要基准情景兑现，但红线还不能全部确认，所以先继续持有"
+
+
+def _band_reason(v: ValuationResult, kind: VerdictKind, capped: bool = False) -> str:
     plain = v.band in BAND_KIND
     where = f"在「{v.band}」" if plain else v.band
     ratio = f"，相当于加权价值的 {v.price / v.weighted:.2f} 倍" if v.weighted and v.weighted > 0 else ""
     tail = "（价格来自估值文件）" if v.price_from_file else ""
-    return f"现价 ${v.price:,.2f} {where}{ratio}：{ENDINGS[kind]}。{tail}"
+    return f"现价 ${v.price:,.2f} {where}{ratio}：{CAPPED if capped else ENDINGS[kind]}。{tail}"
 
 
 def verdict(
@@ -112,11 +115,11 @@ def verdict(
     deciding = [_band_reason(valuation, kind) if known else f"价格带名称无法识别：{valuation.band}"]
     if kind == "add":
         if lines is None:
-            cap = ["没有红线文件"]
+            cap = ["还没有写红线，无法确认没有越线"]
         elif isinstance(lines, str):
             cap = ["红线文件有误"]
         else:
             cap = [f"无法检查红线：{x.text}" for x in results if x.state == "unknown"]
-        if cap:
-            kind, deciding = "hold", [*deciding, *cap]
+        if cap:  # the headline says why an "add" band reads 继续持有
+            kind, deciding = "hold", [_band_reason(valuation, "add", capped=True), *cap]
     return done(kind, deciding)

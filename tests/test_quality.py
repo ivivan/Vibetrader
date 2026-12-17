@@ -221,3 +221,9 @@ def test_debt_years_loss_first_then_no_debt():
     none = m(with_(healthy(), debt=0), DEBT_YEARS)
     assert none.state == "ok" and "没有有息负债" in none.note
     assert m(with_(healthy(), debt=None), DEBT_YEARS).state == "unknown"
+
+
+def test_debt_years_stale_debt_says_why():
+    old = with_(healthy(), debt=F("debt", 100, date(2025, 12, 31)))
+    x = m(old, DEBT_YEARS)
+    assert x.state == "unknown" and "最新的借款数据比利润早很多，可能已经还清或换了科目。" in x.note

@@ -914,7 +914,7 @@ def test_review_held_band_verdict(tmp_path):
 
 def test_review_watched_capped_without_redlines(tmp_path):
     v = make_research(tmp_path).review("NVDA")
-    assert v.label == "继续观察" and v.reasons[1] == "没有红线文件"
+    assert v.label == "继续观察" and v.reasons[1] == "还没有写红线，无法确认没有越线"
 
 
 def test_review_red_line_hit_trims(tmp_path):
