@@ -1,0 +1,157 @@
+import re
+from dataclasses import replace
+from datetime import date
+
+from vibetrader.analysis.quality import Measure, measures, quality_summary
+from vibetrader.models import Fact
+
+END = date(2026, 9, 30)
+
+
+def F(item: str, value: float, end: date = END) -> Fact:
+    return Fact("X", 1, item, value, end, "10-Q", "a", end, "Tag")
+
+
+def healthy() -> dict[str, Fact]:
+    f = [
+        F("revenue_ttm", 1000),
+        F("gross_profit_ttm", 500),
+        F("operating_cash_flow_ttm", 200),
+        F("capex_ttm", 50),
+        F("sbc_ttm", 20),
+        F("net_income_ttm", 150),
+        F("operating_income_ttm", 180),
+        F("interest_expense_ttm", 10),
+        F("debt", 100),
+        F("shares_outstanding", 105, date(2026, 10, 31)),
+        F("shares_outstanding_5y", 100, date(2021, 10, 31)),
+    ]
+    f += [F(f"revenue_q{i}", 300 if i <= 4 else 200) for i in range(1, 9)]
+    return {x.item: x for x in f}
+
+
+def with_(facts: dict[str, Fact], **values) -> dict[str, Fact]:
+    out = dict(facts)
+    for item, v in values.items():
+        if v is None:
+            out.pop(item, None)
+        elif isinstance(v, Fact):
+            out[item] = v
+        else:
+            out[item] = replace(out.get(item) or F(item, 0), value=v)
+    return out
+
+
+def m(facts: dict[str, Fact], label: str) -> Measure:
+    return next(x for x in measures(facts) if x.label == label)
+
+
+def test_all_green():
+    ms = measures(healthy())
+    assert [x.label for x in ms] == [
+        "毛利率",
+        "自由现金流率",
+        "利润含金量",
+        "利息覆盖",
+        "5 年股本变化",
+        "收入增长",
+    ]
+    assert [x.state for x in ms] == ["ok"] * 6
+    assert quality_summary(ms) == "🟢 6/6"
+
+
+def test_gross_margin_bands():
+    states = [m(with_(healthy(), gross_profit_ttm=v), "毛利率").state for v in (400, 390, 200, 190)]
+    assert states == ["ok", "near", "near", "hit"]
+
+
+def test_gross_margin_from_cost_of_revenue():
+    x = m(with_(healthy(), gross_profit_ttm=None, cost_of_revenue_ttm=700), "毛利率")
+    assert (x.state, x.value) == ("near", "30%")
+
+
+def test_gross_margin_missing():
+    x = m(with_(healthy(), gross_profit_ttm=None), "毛利率")
+    assert (x.state, x.value) == ("unknown", "没有数据")
+
+
+def test_fcf_negative_is_red():
+    assert m(with_(healthy(), operating_cash_flow_ttm=10, capex_ttm=100), "自由现金流率").state == "hit"
+
+
+def test_loss_maker_profit_measures_not_applicable():
+    f = with_(healthy(), net_income_ttm=-5, operating_income_ttm=-20)
+    for label in ("利润含金量", "利息覆盖"):
+        x = m(f, label)
+        assert (x.state, x.value) == ("na", "不适用（还在亏损）")
+
+
+def test_no_debt_no_interest_is_green():
+    x = m(with_(healthy(), interest_expense_ttm=None, debt=None), "利息覆盖")
+    assert x.state == "ok" and "没有借款或利息支出" in x.note
+
+
+def test_interest_missing_with_debt_unknown():
+    assert m(with_(healthy(), interest_expense_ttm=None), "利息覆盖").state == "unknown"
+
+
+def test_share_growth_bands():
+    states = [m(with_(healthy(), shares_outstanding=v), "5 年股本变化").state for v in (110, 111, 151)]
+    assert states == ["ok", "near", "hit"]
+
+
+def test_share_growth_short_history_scaled():
+    f = with_(healthy(), shares_outstanding_5y=F("shares_outstanding_5y", 100, date(2024, 4, 30)))
+    x = m(with_(f, shares_outstanding=125), "5 年股本变化")  # +25% in 2.5 years ≈ +56% in five
+    assert x.state == "hit" and "（2.5 年" in x.value and "+25%" in x.value
+
+
+def test_share_growth_after_break_says_so():
+    f = with_(healthy(), shares_history_break=F("shares_history_break", 20, date(2021, 10, 31)))
+    assert "之前有拆股或合并上市" in m(f, "5 年股本变化").value
+
+
+def test_share_growth_missing_history_unknown():
+    assert m(with_(healthy(), shares_outstanding_5y=None), "5 年股本变化").state == "unknown"
+
+
+def test_revenue_growth_needs_eight_quarters():
+    assert m(with_(healthy(), revenue_q8=None), "收入增长").state == "unknown"
+
+
+def test_revenue_growth_bands():
+    up20 = {f"revenue_q{i}": 240 for i in range(1, 5)}
+    down = {f"revenue_q{i}": 198 for i in range(1, 5)}
+    assert m(with_(healthy(), **up20), "收入增长").state == "ok"
+    assert m(with_(healthy(), **down), "收入增长").state == "hit"
+
+
+def test_mismatched_periods_unknown():
+    f = with_(healthy(), operating_cash_flow_ttm=F("operating_cash_flow_ttm", 200, date(2026, 6, 30)))
+    x = m(f, "利润含金量")
+    assert x.state == "unknown" and "数据期间不一致" in x.note
+
+
+def _ms(states: list[str]) -> list[Measure]:
+    return [Measure(str(i), s, "", "", "") for i, s in enumerate(states)]
+
+
+def test_summary_counts_only_applicable():
+    assert quality_summary(_ms(["ok", "ok", "na", "unknown", "near", "hit"])) == "🟡 2/4"
+
+
+def test_summary_icon_rule():
+    assert quality_summary(_ms(["ok", "ok", "ok", "ok", "near"])) == "🟢 4/5"
+    assert quality_summary(_ms(["ok", "hit", "near", "hit"])) == "🔴 1/4"
+    assert quality_summary(_ms(["ok", "hit", "ok", "ok", "ok"])) == "🟡 4/5"
+
+
+def test_summary_nothing_applicable():
+    assert quality_summary(_ms(["na", "unknown"])) == "⚪ 没有数据"
+
+
+def test_messages_are_chinese():
+    cases = [healthy(), {}, with_(healthy(), net_income_ttm=-1, operating_income_ttm=-1)]
+    for f in cases:
+        for x in measures(f):
+            assert re.search(r"[一-鿿]", x.note), x.note
