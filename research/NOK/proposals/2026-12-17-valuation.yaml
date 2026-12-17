@@ -1,0 +1,49 @@
+# NOK 估值参数。数字由以下命令重算：python -m vibetrader.valuation NOK
+# 2026-12-14 由 proposals/2026-12-14-proposal.md 建立（2026-12-14 本人批准：全部内容）。
+# 2026-12-17 提案：proposals/2026-12-17-proposal.md（净现金改为 2026 年末估计）。
+# 诺基亚按国际会计准则报告欧元数字；本文件全部换算为美元，汇率 1 欧元 = 1.14 美元（公司 2026 年指引采用的汇率）。
+ticker: NOK
+as_of: 2026-12-17
+model: ev_sales
+target_year: 2027
+price: {value: 7.69, kind: fact, source: "12 月 16 日美国存托凭证收盘价（Yahoo，本地数据库）", date: 2026-12-16}
+
+scenarios:
+  bear:
+    revenue: {value: 23.37B, kind: assumption, source: "2027 年收入 205 亿欧元，与 2026 年估计约 207 亿欧元持平：移动网络继续下滑、AI 订单放缓"}
+    ev_sales: {value: 1.05, kind: assumption, source: "可比营业利润率 10.5% × 企业价值约为营业利润的 10 倍"}
+    net_debt: {value: -3.8B, kind: assumption, source: "2026 年末净现金估计 33.5 亿欧元：9 月 30 日 25.84 亿 + 第四季度自由现金流 9.4 亿（全年指引下限：营业利润 21 亿 × 转化率 35% − 前三季度 −2.05 亿）− 第四季度股息约 1.7 亿；换算美元"}
+    diluted_shares: {value: 5.70B, kind: assumption, source: "2026-09-30 流通股 56.59 亿（总股本 57.42 亿 − 库存股 0.83 亿），第三季度稀释加权 57.45 亿，取约 57 亿"}
+  base:
+    revenue: {value: 25.31B, kind: assumption, source: "2027 年收入 222 亿欧元，比 2026 年增长约 7%：公司预计光网络与 IP 网络 2027 年增长 25–30%，移动网络持平"}
+    ev_sales: {value: 1.69, kind: assumption, source: "可比营业利润率 13%（2026 年第三季度 11.7%，Inderes 预测 2027 年 14.2%）× 营业利润的 13 倍"}
+    net_debt: {value: -4.2B, kind: assumption, source: "2026 年末净现金估计 36.8 亿欧元：9 月 30 日 25.84 亿 + 第四季度自由现金流 12.6 亿（指引中值：营业利润 23.5 亿 × 转化率 45% − 前三季度 −2.05 亿）− 第四季度股息约 1.7 亿；换算美元"}
+    diluted_shares: {value: 5.70B, kind: assumption, source: "同熊市"}
+  bull:
+    revenue: {value: 26.79B, kind: assumption, source: "2027 年收入 235 亿欧元，增长约 13%：AI 与云客户收入再翻倍"}
+    ev_sales: {value: 2.4, kind: assumption, source: "可比营业利润率 15% × 营业利润的 16 倍（市场按 AI 网络设备公司定价）"}
+    net_debt: {value: -4.2B, kind: assumption, source: "同基准（不按指引上限计入更多现金）"}
+    diluted_shares: {value: 5.70B, kind: assumption, source: "同熊市"}
+
+probability_tree:
+  avoid_bear: {event: "2027 年 1 月 28 日财报给出的 2027 年可比营业利润指引中值高于 2026 年实际值", p: 65%}
+  bull_if: {event: "2027 年 AI 与云客户收入超过 35 亿欧元（2026 年约 22 亿欧元）", p: 30%}
+
+bands:
+  - {high: 4.5, label: 明显悲观}
+  - {low: 5.0, high: 8.0, label: 基准区间}
+  - {low: 8.5, high: 10.5, label: 需验证区间}
+  - {low: 11.0, high: 12.5, label: 牛市定价}
+  - {low: 13.5, label: 全面成功}
+
+sensitivity: [revenue, ev_sales]
+
+notes:
+  conclusion: 首次建立估值。诺基亚是盈利的成熟网络设备公司，增长来自 AI 数据中心的光网络与 IP 网络；现价约 7.5 美元位于基准区间，市场已不再为 AI 增长付出 2026 年年中那样的溢价。
+  thesis: 收入 ≈ 网络基础设施（光网络、IP 网络、固定网络）+ 移动基础设施（无线接入、核心网、专利授权）；价值 ≈ 可比营业利润 × 倍数 + 净现金
+  rating: hold
+
+narratives:
+  bear: AI 订单放缓、移动网络继续下滑，2027 年收入持平，利润率停在 10% 左右；市场按低增长电信设备公司定价。
+  base: 光网络与 IP 网络按公司预期增长 25–30%，移动网络持平；重组见效，可比营业利润率升至 13%。
+  bull: AI 与云客户收入再翻倍，利润率升至 15%；市场把诺基亚当作 AI 网络设备公司，重新给出 2026 年年中的估值。
