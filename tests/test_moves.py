@@ -175,8 +175,14 @@ def test_describe_own_sentences():
     text = describe(_m(-0.057, 0.02, 2.3, False, "RKLB"), [Cause("8-K（公开披露；其他事项）", "https://x")])
     assert text == (
         "下跌 5.7%，同一天大盘上涨 2.0%。RKLB 平时涨跌约是大盘的 2.3 倍，照此本应上涨约 4.6%，"
-        "实际差了约 10.3 个百分点，所以主要是公司自身的原因。当天公告：8-K（公开披露；其他事项）。"
+        "实际比这低约 10.3 个百分点，所以主要是公司自身的原因。当天公告：8-K（公开披露；其他事项）。"
     )
+
+
+def test_describe_beat_says_higher():
+    # up 18.1% on a +1.8% day, beta 1: the stock did far better than expected, never "差了"
+    text = describe(_m(0.181, 0.018, 1.0, False), [])
+    assert "本应上涨约 1.8%，实际比这高约 16.3 个百分点" in text and "差了" not in text
 
 
 def test_describe_market_led():

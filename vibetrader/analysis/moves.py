@@ -208,7 +208,9 @@ def describe(m: DayMove, causes: list[Cause], links: bool = False) -> str:
         if m.market_led:
             text += "实际走势与此相近，所以主要是跟随大盘。"
         else:
-            text += f"实际差了约 {abs(m.change - expected) * 100:.1f} 个百分点，所以主要是公司自身的原因。"
+            gap = m.change - expected
+            side = "高" if gap > 0 else "低"
+            text += f"实际比这{side}约 {abs(gap) * 100:.1f} 个百分点，所以主要是公司自身的原因。"
     if causes:
         shown = [f"[{c.text}]({c.url})" if links and c.url else c.text for c in causes]
         return f"{text}当天公告：{'；'.join(shown)}。"

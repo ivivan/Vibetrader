@@ -15,7 +15,7 @@ nothing about what the filing announced (RKLB 12-15: FCC approved the Iridium pu
 2. The full text lives on the stock page, in plain sentences:
    - 概况: one line for the latest market day when it was sharp ("最近一个交易日：…"); nothing on a quiet day.
    - 消息与财报 › 最近的异动: a list (newest first), date in bold, then the full text.
-   Example: "下跌 5.7%，同一天大盘上涨 2.0%。RKLB 平时涨跌约是大盘的 2.3 倍，照此本应上涨约 4.6%，实际差了约
+   Example: "下跌 5.7%，同一天大盘上涨 2.0%。RKLB 平时涨跌约是大盘的 2.3 倍，照此本应上涨约 4.6%，实际比这低约
    10.3 个百分点，所以主要是公司自身的原因。当天公告：8-K（公开披露；其他事项）。"
    Market-led: "…照此本应下跌约 16.9%，实际走势与此相近，所以主要是跟随大盘。"
 3. Each filing in the stock-page text is a link to the SEC document. The app does not summarise filings; the
