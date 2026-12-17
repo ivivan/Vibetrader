@@ -1,46 +1,49 @@
 # CRCL valuation parameters. Numbers recomputed by: python -m vibetrader.valuation CRCL
 # Updated 2026-12-14 from proposals/2026-12-14-proposal.md (approved 2026-12-14).
+# Updated 2026-12-17 from proposals/2026-12-17-proposal.md (approved 2026-12-17, bands unchanged): gross-profit model, distribution share from FY26 guidance, USDC start point ~68B.
 ticker: CRCL
-as_of: 2026-12-14
-model: yield_ebitda
+as_of: 2026-12-17
+model: yield_gross_profit
 target_year: 2027
-price: {value: 44.08, kind: fact, source: "12/11 close (Yahoo, local store)", date: 2026-12-11}
+price: {value: 40.71, kind: fact, source: "12/16 close (Yahoo, local store)", date: 2026-12-16}
 
-# EBITDA = average USDC × reserve yield × (1 − share paid to distributors) + other income − operating costs.
-# Operating costs include stock-based pay (~$0.20B/yr), which Circle's "adjusted EBITDA" leaves out,
-# so share counts carry no extra SBC dilution. A forward multiple on next-year EBITDA is a value today: no discount.
+# Gross profit (Circle's "revenue less distribution costs") = average USDC × reserve yield × (1 − share paid to
+# distributors) + other income; value = gross profit × multiple. Since 2026-12-17 the value no longer comes from EBITDA:
+# with ~70% paid to distributors, fixed costs push EBITDA near zero and an EBITDA multiple breaks (bear below net cash).
+# operating_costs (incl. ~$0.20B/yr stock-based pay, so no extra SBC dilution) only gives the EBITDA line in the report.
+# A forward multiple on next-year gross profit is a value today: no discount.
 scenarios:
   bear:
-    balance: {value: 65B, kind: assumption, source: "2027 average USDC −11% vs Q3-26 average 73.3B; share loss to rivals and yield-bearing tokens"}
+    balance: {value: 61B, kind: assumption, source: "2027 average USDC −11% vs ~68.3B (week to 12/10; was 73.3B Q3 avg); share loss to rivals and yield-bearing tokens"}
     yield_rate: {value: 3.25%, kind: assumption, source: "Fed cuts sooner than priced; Q3-26 reserve return 3.5% at 3-month bill avg 3.78%"}
-    payout_share: {value: 64%, kind: assumption, source: "distribution costs / reserve income 62% (Q3 and 9M 2026); more paid to new distributors"}
+    payout_share: {value: 74%, kind: assumption, source: "FY26 guidance (RLDC margin 41.7–43.7%, other revenue 310–330M) implies Q4 distribution / reserve income 67–76%; bear takes the high end"}
     other_income: {value: 0.12B, kind: assumption, source: "other revenue ex-ARC presale ~0.13B/yr (9M 2026), no growth"}
     operating_costs: {value: 0.72B, kind: assumption, source: "FY26 adjusted opex guide 0.57–0.585B + SBC ~0.20B, trimmed after cuts"}
-    ev_ebitda: 10
+    ev_gross_profit: {value: 1.8, kind: assumption, source: "the 10x EBITDA approved 2026-12-14 expressed on gross profit (EBITDA was 18% of gross profit in the bear case): same view of a shrinking, barely profitable issuer"}
     net_debt: {value: -1.5B, kind: assumption, source: "corporate cash 1.70B + investments 0.12B (10-Q 9/30), ~0.3B held for regulatory capital (MiCA)"}
     diluted_shares: {value: 285M, kind: assumption, source: "Q3 diluted 268M + Tazapay ~9M ($400M stock at ~$44) + more Tazapay shares at a lower price"}
   base:
-    balance: {value: 80B, kind: assumption, source: "2027 average USDC +9% vs Q3-26 average; well below the company's 40%/yr through-cycle target"}
+    balance: {value: 75B, kind: assumption, source: "2027 average USDC +10% vs ~68.3B (week to 12/10); same growth logic as before from a lower start; well below the company's 40%/yr through-cycle target"}
     yield_rate: {value: 3.9%, kind: assumption, source: "3-month bill 4.24% (12/10) less the Q3 gap (reserve return 0.28 pts below the bill); hikes then cuts priced for 2027"}
-    payout_share: {value: 62%, kind: assumption, source: "distribution costs / reserve income 2026 to date"}
+    payout_share: {value: 70%, kind: assumption, source: "Q4-26 implied 67–76% (mid ~71%) with the first full quarter of the renewed Binance deal and Hyperliquid; was 62% in Q1–Q3"}
     other_income: {value: 0.18B, kind: assumption, source: "payments network (CPN), Arc fees, Tazapay from 2027"}
     operating_costs: {value: 0.85B, kind: assumption, source: "adjusted opex ~0.65B (FY26 guide +12%) + SBC ~0.20B"}
-    ev_ebitda: 15
+    ev_gross_profit: {value: 5.7, kind: assumption, source: "the 15x EBITDA approved 2026-12-14 expressed on gross profit (EBITDA was 38% of gross profit at 62% payout): same normal-profitability view, without letting the Q4 payout step-up be amplified by fixed costs"}
     net_debt: {value: -1.82B, kind: assumption, source: "corporate cash 1.70B + investments 0.12B (10-Q 9/30); no debt"}
     diluted_shares: {value: 277M, kind: assumption, source: "Q3 diluted 268M + Tazapay ~9M"}
   bull:
-    balance: {value: 100B, kind: assumption, source: "2027 average USDC +36%: payments adoption (Visa, Binance, Samsung) toward the 40%/yr target"}
+    balance: {value: 93B, kind: assumption, source: "2027 average USDC +36% vs ~68.3B: payments adoption (Visa, Binance, DBS, World Bank) toward the 40%/yr target"}
     yield_rate: {value: 4.3%, kind: assumption, source: "rates stay near today's 3-month bill (4.24%) through 2027"}
-    payout_share: {value: 60%, kind: assumption, source: "more USDC held on Circle's own platform (18% of circulation in Q3, +4.6 pts y/y)"}
+    payout_share: {value: 66%, kind: assumption, source: "low end of Q4-26 implied range: more USDC on Circle's own platform (18% in Q3, +4.6 pts y/y) offsets part of the Binance cost"}
     other_income: {value: 0.30B, kind: assumption, source: "CPN + Arc + Tazapay scale; excludes one-off ARC token sales"}
     operating_costs: {value: 0.90B, kind: assumption, source: "faster spending on Arc, CPN, marketing; SBC ~0.20B included"}
-    ev_ebitda: 22
+    ev_gross_profit: {value: 12.2, kind: assumption, source: "the 22x EBITDA approved 2026-12-14 expressed on gross profit (EBITDA was 55% of gross profit in the bull case)"}
     net_debt: {value: -2.84B, kind: assumption, source: "base net cash + 1.02B cash backing Circle's own corporate-held stablecoins"}
     diluted_shares: {value: 275M, kind: assumption, source: "Q3 diluted 268M + Tazapay at a higher share price"}
 
 probability_tree:
-  avoid_bear: {event: "2027 年 USDC 平均流通量保持在 $700 亿以上", p: 70%}
-  bull_if: {event: "2027 年 USDC 平均流通量达到 $950 亿以上，且 3 个月美债收益率全年平均不低于 4%", p: 25%}
+  avoid_bear: {event: "2027 年 USDC 平均流通量不低于 $680 亿（2026 年 12 月上旬的水平）", p: 65%}
+  bull_if: {event: "2027 年 USDC 平均流通量达到 $880 亿以上，且 3 个月美债收益率全年平均不低于 4%", p: 25%}
 
 bands:
   - {high: 15, label: 明显悲观}
