@@ -63,10 +63,10 @@ def _shares(v: float) -> str:
 
 
 def _price_above_value(f: dict, x: Inputs) -> tuple[State, str]:
-    if x.values is None:
-        return "unknown", "没有可用的估值文件，无法与情景价值比较。"
     if _missing(x.price):
         return "unknown", "没有价格数据。"
+    if x.values is None:
+        return "unknown", "没有可用的估值文件，无法与情景价值比较。"
     name, v = SCENARIO_LABELS[f["scenario"]], x.values[f["scenario"]]
     when = f"（{x.price_date} 收盘）" if x.price_date else ""
     if x.price > v:
@@ -83,8 +83,9 @@ def _hot_momentum(f: dict, x: Inputs) -> tuple[State, str]:
     hot = [x.rsi >= f["rsi"], gap >= f["above_ma200"]]
     state: State = "hit" if all(hot) else "near" if any(hot) else "ok"
     side = f"高 {gap:.0%}" if gap >= 0 else f"低 {-gap:.0%}"
+    when = f"截至 {x.price_date}，" if x.price_date else ""
     return state, (
-        f"RSI 为 {x.rsi:.0f}（红线 {f['rsi']:.0f}），股价比 200 日均线{side}（红线：高 {f['above_ma200']:.0%}）。"
+        f"{when}RSI 为 {x.rsi:.0f}（红线 {f['rsi']:.0f}），股价比 200 日均线{side}（红线：高 {f['above_ma200']:.0%}）。"
     )
 
 
@@ -152,18 +153,23 @@ def _insider_selling(f: dict, x: Inputs) -> tuple[State, str]:
     if not x.insider_fetched:
         return "unknown", "尚未获取内部人士交易数据：更新价格后会自动下载最近 90 天的申报。"
     since = x.today - timedelta(days=f["days"])
-    sales = (
-        df[(df["code"] == "S") & (df["trade_date"] >= since) & df["price"].notna()] if not df.empty else df
-    )
+    window = df[(df["code"] == "S") & (df["trade_date"] >= since)] if not df.empty else df
+    sales = window[window["price"].notna()] if not window.empty else window
+    unpriced = len(window) - len(sales)
+    newest = f"（最新申报 {df['filed'].max()}）" if not df.empty else ""
     value = sales["shares"] * sales["price"] if not sales.empty else pd.Series(dtype=float)
     planned_mask = sales["planned"].map(lambda p: p is True) if not sales.empty else pd.Series(dtype=bool)
     unplanned, planned = float(value[~planned_mask].sum()), float(value[planned_mask].sum())
     state: State = "hit" if unplanned >= f["min_usd"] else "near" if unplanned >= 0.5 * f["min_usd"] else "ok"
+    tail = f"{unpriced} 笔卖出未注明价格，未计入。" if unpriced else ""
     if unplanned == 0 and planned == 0:
-        return state, f"近 {f['days']} 天没有内部人士公开市场卖出（红线 {_usd(f['min_usd'])}）。"
+        return (
+            state,
+            f"近 {f['days']} 天没有内部人士公开市场卖出{newest}（红线 {_usd(f['min_usd'])}）。{tail}",
+        )
     msg = (
-        f"近 {f['days']} 天内部人士非计划性公开市场卖出 {_usd(unplanned)}（红线 {_usd(f['min_usd'])}），"
-        f"计划内卖出 {_usd(planned)}。"
+        f"近 {f['days']} 天内部人士非计划性公开市场卖出 {_usd(unplanned)}{newest}（红线 {_usd(f['min_usd'])}），"
+        f"计划内卖出 {_usd(planned)}。{tail}"
     )
     if not sales.empty and sales["planned"].map(lambda p: p is None).any():
         msg += "部分申报未注明是否属于 10b5-1 计划，已按非计划计入。"

@@ -119,3 +119,20 @@ def test_earnings_reaction_counts_each_day_once():
         datetime.combine(days[9], time(17, 0)),
     ]  # same report, two times
     assert earnings_reaction(s, twice, days[-1]) == (pytest.approx(0.10), 1)
+
+
+def test_market_fit_ignores_non_finite_returns():
+    """A zero close makes the next return infinite; it is skipped, not turned into a numpy warning and NaN."""
+    import warnings
+
+    import numpy as np
+
+    idx = pd.bdate_range("2026-01-01", periods=200)
+    rng = np.random.default_rng(1)
+    m = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, 200)), index=idx)
+    s = m * 2
+    s.iloc[50] = 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        beta, own = market_fit(s, m)
+    assert np.isfinite(beta) and np.isfinite(own)

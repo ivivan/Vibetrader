@@ -41,7 +41,8 @@ def month_range(sd: float) -> float:
 
 def market_fit(stock: pd.Series, market: pd.Series) -> tuple[float, float]:
     """(beta, own share = 1 − R²) over the last FIT_DAYS joined returns; NaNs with too little history or no variance."""
-    joined = pd.concat([stock, market], axis=1, join="inner").pct_change().dropna().tail(FIT_DAYS)
+    returns = pd.concat([stock, market], axis=1, join="inner").pct_change()
+    joined = returns[np.isfinite(returns).all(axis=1)].tail(FIT_DAYS)  # a zero close gives an infinite return
     if len(joined) < FIT_MIN:
         return _NAN, _NAN
     s, m = joined.iloc[:, 0].to_numpy(), joined.iloc[:, 1].to_numpy()

@@ -35,7 +35,10 @@ The owner decided:
 | 3 | Quality check (质量体检) | Done, merged (`2026-12-17-quality-check-design.md`) |
 | 4 | Small checks and move attribution | Done, merged (`2026-12-17-moves-and-flip-design.md`; plain-sentence text and short labels: `2026-12-17-move-text-design.md`); the r − g check was dropped (it could never fail: the only long-run growth is 3% against a rate of 10-year Treasury + 7 points) |
 | 5 | Holding review (持仓复核): the masters' buy/hold/sell idea as fixed rules over price bands and red lines; ROE and debt-years quality measures | Done, merged (`2026-12-17-holding-review-design.md`) |
-| 6 | Risk board (风险): per-stock risk for single-stock option hedges, QQQ −5% account line, move-together groups on own parts | Built on branch `feat/risk-board` (`2026-12-17-risk-board-design.md`) |
+| 6 | Risk board (风险): per-stock risk for single-stock option hedges, QQQ −5% account line, move-together groups on own parts | Done, merged (`2026-12-17-risk-board-design.md`); summary names the independent directions (groups + single stocks) |
+| — | Outside articles: originals kept locally in `data/articles/<T>/`, `research/<T>/sources.md` log, compare then propose | Done (skill section); used for NOK, CRCL, HOOD on 2026-12-17 |
+| — | Gross-profit valuation (`yield_gross_profit`) and the EV ≤ 0 warning; method rule: back out the remaining quarter from full-year guidance | Done, merged (`2026-12-17-gross-profit-basis-design.md`); CRCL moved to it |
+| 7 | News and sentiment sources for red lines the stored data can't check (policy, lawsuits, sentiment, breaking news) | Next: discussion |
 
 ### Step 2: thesis and red lines (论文与红线)
 
@@ -92,23 +95,25 @@ Borrowed from their `/quality-screen`, which has 7 measures.
 
 ## Deferred issues
 
-Small issues found in reviews that were not fixed. Pick them up when touching the code nearby.
+Owner's decision (2026-12-17): UI issues wait for the redesign when the app moves to a proper web front end;
+holdings-file issues are not fixed (the owner keeps the file by hand, changes are rare, cash is never negative).
+The red-lines review minors (M1–M8) and the numpy warnings in the tests were fixed on 2026-12-17.
 
-**From the step 1 UI review:**
+**From the step 1 UI review (wait for the web redesign):**
 - 观察 rows on 总览 compute 今日 from the last two bars.
 - Some work repeats on every rerun.
 - Chart legends are English (Price, Volume, Cash …).
 - An unexpected error other than ValueError in `changes()` breaks the 个股 page.
 - Earnings timing shows "before open" / "after close" in English.
 
-**From the holdings review:**
+**From the holdings review (not planned; the owner keeps holdings.csv by hand):**
 - A stale held price can become a history point when its fetch keeps failing.
 - holdings.csv rejects negative cash (margin) and `(1,234.50)` accounting numbers.
 - Two-digit years (`12/16/26`) are rejected.
 - Conflicting sectors for the same stock in two accounts silently keep the first.
 - No AppTest renders the pages without holdings.csv (checked by hand: it works).
 
-## Later ideas (from CLAUDE.md, not scheduled)
+## Later ideas (from CLAUDE.md, not scheduled; owner: discuss after step 7)
 
 - Strategy review.
 - Risk view.

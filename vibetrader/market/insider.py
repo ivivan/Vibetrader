@@ -52,8 +52,10 @@ def parse_form4(ticker: str, accession: str, filed: date, xml: str) -> list[Insi
         return []
     plan = _text(root, "aff10b5One")
     planned = None if not plan else plan in ("1", "true")
-    owner = root.find("reportingOwner")
-    name, role = _text(owner, "reportingOwnerId/rptOwnerName"), _role(owner)
+    owners = root.findall("reportingOwner")
+    owner = owners[0] if owners else None
+    name = "、".join(n for n in (_text(o, "reportingOwnerId/rptOwnerName") for o in owners) if n)
+    role = _role(owner)  # the first owner's role: a joint filing's lead filer
     out = []
     for i, tx in enumerate(root.findall("nonDerivativeTable/nonDerivativeTransaction")):
         day = _text(tx, "transactionDate/value")[:10]

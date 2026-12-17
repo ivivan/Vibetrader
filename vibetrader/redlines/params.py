@@ -23,6 +23,7 @@ CHECK_TYPES: dict[str, dict[str, tuple[object, object]]] = {
 }
 STATES = ("ok", "near", "hit")
 SECTIONS = {"overheat": "过热", "thesis_broken": "论文破裂"}
+MAX_GROWTH_QUARTERS = 6  # facts.HISTORY_QUARTERS (10) covers 6 quarters plus their year-earlier matches
 MAX_INSIDER_DAYS = 90  # Form 4s are downloaded for the last 90 days only (update.INSIDER_LOOKBACK_DAYS)
 
 
@@ -118,6 +119,9 @@ class _Reader:
                 fields[name] = default
             else:
                 fields[name] = self.value(vkind, raw[name], f"{where}.{name}")
+        if kind == "revenue_growth" and not 1 <= fields["quarters"] <= MAX_GROWTH_QUARTERS:
+            problem = f"至少 1、最多 {MAX_GROWTH_QUARTERS} 个季度（季度收入只保存最近 {MAX_GROWTH_QUARTERS} 个季度的同比数据）"
+            raise self.fail(f"{where}.quarters", problem)
         if kind == "insider_selling" and fields["days"] > MAX_INSIDER_DAYS:
             problem = f"最多 {MAX_INSIDER_DAYS} 天（只下载最近 {MAX_INSIDER_DAYS} 天的内部人士申报）"
             raise self.fail(f"{where}.days", problem)

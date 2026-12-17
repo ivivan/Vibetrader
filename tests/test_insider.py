@@ -117,6 +117,7 @@ def test_store_round_trip(store):
 
 
 def test_get_insider_drops_amendment_duplicates(store):
+    store.upsert_filings([filing("acc-1", FILED), filing("acc-2", date(2026, 12, 14), "4/A")])
     store.save_insider("acc-1", "OKLO", parse_form4("OKLO", "acc-1", FILED, form4()), NOW)
     store.save_insider("acc-2", "OKLO", parse_form4("OKLO", "acc-2", date(2026, 12, 14), form4()), NOW)
     df = store.get_insider("OKLO", date(2026, 12, 1))
@@ -171,3 +172,49 @@ def test_insider_update_one_bad_filing_continues(store):
 
 def test_insider_update_without_sec_does_nothing(store):
     assert run_insider_update(None, store, ["OKLO"], TODAY, NOW).results == []
+
+
+def test_identical_trades_in_two_plain_filings_both_count(store):
+    """Two real, identical sales filed in two ordinary Form 4s are two trades; only a 4/A repeats a filing."""
+    store.upsert_filings([filing("acc-1", FILED), filing("acc-2", date(2026, 12, 14))])
+    store.save_insider("acc-1", "OKLO", parse_form4("OKLO", "acc-1", FILED, form4()), NOW)
+    store.save_insider("acc-2", "OKLO", parse_form4("OKLO", "acc-2", date(2026, 12, 14), form4()), NOW)
+    assert len(store.get_insider("OKLO", date(2026, 12, 1))) == 2
+
+
+def test_identical_lines_in_one_filing_both_count(store):
+    rows = [("2026-12-10", "S", "100", "50"), ("2026-12-10", "S", "100", "50")]
+    store.save_insider("acc-1", "OKLO", parse_form4("OKLO", "acc-1", FILED, form4(rows=rows)), NOW)
+    assert len(store.get_insider("OKLO", date(2026, 12, 1))) == 2
+
+
+def test_one_filing_parsed_under_two_tickers(store):
+    store.save_insider("acc-1", "OKLO", [], NOW)
+    store.save_insider("acc-1", "CRCL", [], NOW)
+    assert store.parsed_insider("OKLO") == {"acc-1"} and store.parsed_insider("CRCL") == {"acc-1"}
+
+
+def test_old_parsed_table_is_upgraded(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "market.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE insider_parsed(accession TEXT PRIMARY KEY, ticker TEXT, at TEXT)")
+        c.execute("INSERT INTO insider_parsed VALUES ('acc-1', 'OKLO', '2026-12-16T18:00:00')")
+    s = PriceStore(db)
+    assert s.parsed_insider("OKLO") == {"acc-1"}
+    s.save_insider("acc-1", "CRCL", [], NOW)
+    assert s.parsed_insider("OKLO") == {"acc-1"} and s.parsed_insider("CRCL") == {"acc-1"}
+
+
+def test_joint_filing_names_every_owner():
+    xml = form4().replace(
+        "</reportingOwner>",
+        "</reportingOwner><reportingOwner><reportingOwnerId><rptOwnerCik>2</rptOwnerCik>"
+        "<rptOwnerName>Fund LP</rptOwnerName></reportingOwnerId>"
+        "<reportingOwnerRelationship><isTenPercentOwner>1</isTenPercentOwner></reportingOwnerRelationship>"
+        "</reportingOwner>",
+        1,
+    )
+    [t] = parse_form4("OKLO", "acc-1", FILED, xml)
+    assert t.owner == "Jane Doe、Fund LP" and t.role == "CEO"

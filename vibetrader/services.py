@@ -735,14 +735,17 @@ class Service:
             rf.watch,
         )
 
-    def _redlines_file(self, tk: str) -> RedLinesFile | None:
-        """The red-lines file for the briefing; None when absent or unusable (the tab shows the error)."""
+    def _redlines_file(self, tk: str) -> tuple[RedLinesFile | None, str | None]:
+        """The red-lines file for the briefing, or (None, the error) when it exists but cannot be read."""
         if self.settings.research_dir is None:
-            return None
+            return None, None
+        path = redlines_path(Path(self.settings.research_dir), tk)
+        if not path.exists():
+            return None, None
         try:
-            return load_redlines(redlines_path(Path(self.settings.research_dir), tk))
-        except RedLinesError:
-            return None
+            return load_redlines(path), None
+        except RedLinesError as e:
+            return None, str(e)
 
     def redline_summary(self, ticker: str) -> str | None:
         """One line for the stock page, e.g. "过热 🟢 0/2 · 论文 🟡 0/5"; None without a usable red-lines file."""
@@ -997,7 +1000,8 @@ class Service:
             comparison=briefing.inputs_vs_facts(vf, view.raw_facts),
             reality=view.reality,
             facts_note=view.facts_note,
-            redlines=self._redlines_file(tk),
+            redlines=(rl := self._redlines_file(tk))[0],
+            redlines_error=rl[1],
         )
 
     def filing_text(self, ticker: str, accession: str) -> tuple[Path, list[tuple[str, int]]]:

@@ -751,6 +751,17 @@ def test_briefing_without_redlines_file(tmp_path):
     assert "还没有红线文件。" in render_briefing(make_research(tmp_path).changes("NVDA"))
 
 
+def test_briefing_with_broken_redlines_file(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    svc = make_research(tmp_path)
+    (tmp_path / "research" / "NVDA" / "redlines.yaml").write_text(
+        "ticker: NVDA\nwatch: 3\n", encoding="utf-8"
+    )
+    text = render_briefing(svc.changes("NVDA"))
+    assert "红线文件有误：" in text and "还没有红线文件。" not in text
+
+
 # --- quality check ------------------------------------------------------------------------------------------
 def _healthy_facts(tk: str) -> list:
     from vibetrader.models import Fact

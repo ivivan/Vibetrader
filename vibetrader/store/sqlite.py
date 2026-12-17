@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS facts(ticker TEXT, cik INTEGER, item TEXT, value REAL
     accession TEXT, filed TEXT, tag TEXT, period_start TEXT, PRIMARY KEY(ticker, item));
 CREATE TABLE IF NOT EXISTS insider_trades(ticker TEXT, accession TEXT, line INTEGER, filed TEXT, trade_date TEXT,
     owner TEXT, role TEXT, code TEXT, shares REAL, price REAL, planned INTEGER, PRIMARY KEY(accession, line));
-CREATE TABLE IF NOT EXISTS insider_parsed(accession TEXT PRIMARY KEY, ticker TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS insider_parsed(accession TEXT, ticker TEXT, at TEXT, PRIMARY KEY(accession, ticker));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
 
@@ -44,7 +44,20 @@ class PriceStore:
             row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='filings'").fetchone()
             if row and "accession TEXT PRIMARY KEY" in row[0]:
                 c.execute("DROP TABLE filings")
+            # Upgrade: parsed Form 4s were keyed by accession alone, so a filing listed under two of our tickers
+            # was re-downloaded on every run. Keep the marks.
+            row = c.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='insider_parsed'"
+            ).fetchone()
+            old_parsed = bool(row and "accession TEXT PRIMARY KEY" in row[0])
+            if old_parsed:
+                c.execute("ALTER TABLE insider_parsed RENAME TO insider_parsed_old")
             c.executescript(_SCHEMA)
+            if old_parsed:
+                c.execute(
+                    "INSERT OR IGNORE INTO insider_parsed SELECT accession, ticker, at FROM insider_parsed_old"
+                )
+                c.execute("DROP TABLE insider_parsed_old")
 
     @contextmanager
     def _conn(self):
@@ -293,15 +306,23 @@ class PriceStore:
             }
 
     def get_insider(self, ticker: str, since: date) -> pd.DataFrame:
-        """Trades on or after `since`, oldest first. An amendment (4/A) repeats the original's rows: rows with the
-        same owner, date, code, shares and price are kept once, from the newest filing."""
+        """Trades on or after `since`, oldest first. An amendment (4/A) repeats the original's rows: a row with the
+        same owner, date, code, shares and price as a row of a newer 4/A is dropped. Identical rows within one
+        filing, or in two ordinary Form 4s, are separate trades and all kept."""
         with self._conn() as c:
             rows = c.execute(
                 "SELECT * FROM insider_trades WHERE ticker = ? AND trade_date >= ?"
                 " ORDER BY filed DESC, accession DESC, line",
                 (ticker, since.isoformat()),
             ).fetchall()
-        seen, out = set(), []
+            amendments = {
+                a
+                for (a,) in c.execute(
+                    "SELECT accession FROM filings WHERE ticker = ? AND form = '4/A'", (ticker,)
+                )
+            }
+        seen: dict[tuple, str] = {}  # key → the 4/A accession that carries it
+        out = []
         for r in rows:
             t = InsiderTrade(
                 r[0],
@@ -317,9 +338,11 @@ class PriceStore:
                 None if r[10] is None else bool(r[10]),
             )
             key = (t.owner, t.trade_date, t.code, t.shares, t.price)
-            if key not in seen:
-                seen.add(key)
-                out.append(t)
+            if key in seen and seen[key] != t.accession:
+                continue  # repeated by a newer amendment
+            if t.accession in amendments:
+                seen.setdefault(key, t.accession)
+            out.append(t)
         df = pd.DataFrame([vars(t) for t in out], columns=INSIDER_COLUMNS)
         df["planned"] = df["planned"].astype(object)
         return df.sort_values(["trade_date", "accession", "line"]).reset_index(drop=True)

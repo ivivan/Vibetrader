@@ -142,3 +142,11 @@ def test_insider_window_longer_than_download_rejected(tmp_path):
     text = "thesis_broken:\n  - text: a\n    check: {type: insider_selling, min_usd: 1e7, days: 180}\n"
     with pytest.raises(RedLinesError, match="最多 90 天"):
         load_redlines(write(tmp_path, text))
+
+
+def test_revenue_growth_quarters_capped(tmp_path):
+    text = EXAMPLE.replace(
+        "{type: revenue_growth, min: 0.15}", "{type: revenue_growth, min: 0.15, quarters: 7}"
+    )
+    with pytest.raises(RedLinesError, match="最多 6"):
+        load_redlines(write(tmp_path, text))

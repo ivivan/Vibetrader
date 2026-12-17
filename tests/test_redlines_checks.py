@@ -268,3 +268,23 @@ def test_messages_are_chinese_sentences():  # last in the file: runs after the t
         assert re.search(r"[一-鿿]", m), m
         words = set(re.findall(r"[A-Za-z]{2,}", m)) - {"RSI", "SEC"}
         assert not words, m
+
+
+def test_price_check_without_price_says_so_even_without_values():
+    r = run("price_above_value", {"scenario": "bull"}, price=None, values=None)
+    assert r.state == "unknown" and r.message == "没有价格数据。"
+
+
+def test_hot_momentum_states_its_date():
+    assert "截至 2026-12-15" in run("hot_momentum", HOT).message
+
+
+def test_insider_message_states_newest_filing_and_unpriced_sales():
+    d = TODAY - timedelta(days=5)
+    r = run(
+        "insider_selling",
+        {"min_usd": 2e7, "days": 90},
+        insider=trades([(d, "S", 1000.0, 50.0, False), (d, "S", 500.0, None, False)]),
+    )
+    assert f"最新申报 {d}" in r.message
+    assert "1 笔卖出未注明价格，未计入" in r.message

@@ -236,6 +236,7 @@ class ChangesView:
     redlines: RedLinesFile | None = (
         None  # research/<T>/redlines.yaml; its written lines need a status each update
     )
+    redlines_error: str | None = None  # the file exists but cannot be read
 
 
 def _position(r: ValuationResult) -> str:
@@ -317,7 +318,9 @@ def render_briefing(v: ChangesView) -> str:
             f"- 概率事件（每次更新都要重新评估）：避免熊市「{avoid.event}」{avoid.p:.0%}；"
             f"牛市条件「{bull.event}」{bull.p:.0%}"
         )
-    if v.redlines is None:
+    if v.redlines_error is not None:
+        out.append(f"红线文件有误：{v.redlines_error}")
+    elif v.redlines is None:
         out.append("还没有红线文件。")
     else:
         written = [
