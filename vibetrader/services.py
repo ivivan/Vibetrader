@@ -71,7 +71,10 @@ from vibetrader.update import (
     tickers_to_update,
 )
 from vibetrader.valuation import briefing
-from vibetrader.valuation.briefing import ChangesView
+from vibetrader.valuation.briefing import (
+    ChangesView,
+    lead_type,  # noqa: F401 - re-exported for ui/
+)
 from vibetrader.valuation.engine import Check, ValuationResult, evaluate, fix_share_scale
 from vibetrader.valuation.flip import flip_test
 from vibetrader.valuation.models import MODELS

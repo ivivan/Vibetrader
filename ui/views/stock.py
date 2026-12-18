@@ -13,7 +13,7 @@ from ui.common import (
     require_data,
 )
 from vibetrader import charts
-from vibetrader.services import QUALITY_ICONS, RED_LINE_ICONS
+from vibetrader.services import QUALITY_ICONS, RED_LINE_ICONS, lead_type
 
 SCENARIO = {"bear": "熊市", "base": "基准", "bull": "牛市"}
 NO_FILE = "还没有估值文件。需要时让 Claude 用 scenario-valuation 技能建立。"
@@ -273,6 +273,7 @@ def redlines_tab(t: str) -> None:
         st.markdown(f"**买入理由：** {v.buy_reason}")
     st.caption(
         "🟢 正常　🟡 接近　🔴 已越过　⚪ 没有数据或尚未核查。自动检验每次打开都重新计算；文字红线由 Claude 在每次更新时核查。"
+        "文字红线下的“线索”来自联邦公报：核查日期之后发布的算新线索，Claude 下次更新核查后不再算新。"
     )
     for title, lines in (("过热", v.overheat), ("论文破裂", v.thesis_broken)):
         st.subheader(title)
@@ -300,8 +301,26 @@ def redlines_tab(t: str) -> None:
                 "现在的情况": st.column_config.TextColumn("现在的情况", width="large"),
             },
         )
+        for r in lines:
+            if r.leads:
+                leads_block(r)
     st.subheader("观察")
     st.markdown("\n".join(f"{i}. {w}" for i, w in enumerate(v.watch, 1)) or "—")
+
+
+def _lead_line(d) -> str:
+    return f"- {d.date} · {lead_type(d.type)} · {d.agencies}：[{d.title}]({d.url})"
+
+
+def leads_block(r) -> None:
+    """A written line's Federal Register leads: the new ones listed, older ones folded away."""
+    new, older = r.leads[: r.new_leads], r.leads[r.new_leads :]  # newest first, so the new ones lead
+    st.markdown(f"**{r.text}**")
+    if new:
+        st.markdown(f"新线索（{len(new)}）\n\n" + "\n".join(_lead_line(d) for d in new))
+    if older:
+        with st.expander(f"以前的线索（{len(older)}）"):
+            st.markdown("\n".join(_lead_line(d) for d in older))
 
 
 def quality_tab(t: str) -> None:
