@@ -12,6 +12,7 @@ from typing import Literal
 import pandas as pd
 
 from vibetrader.analysis import snapshot, technicals
+from vibetrader.analysis.focus import status_kind as _status_kind
 from vibetrader.analysis.indicators import indicators
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
 from vibetrader.analysis.moves import Cause, DayMove, day_move, describe, move_causes, short_label
@@ -219,27 +220,6 @@ class RedLinesView:
     thesis_broken: list[LineResult]
     watch: list[str]
     error: str | None = None  # the file is unusable: why, and no lines
-
-
-def _status_kind(name: str) -> str:
-    """Classify a fetch-log row. "SEC filings" must be checked before the " filings" suffix."""
-    if name == "SEC filings":
-        return "setup"
-    if name.endswith(" earnings"):
-        return "earnings"
-    if name.endswith(" facts"):
-        return "facts"
-    if name.endswith(" insider"):
-        return "insider"
-    if name.endswith(" sentiment"):
-        return "sentiment"
-    if name.endswith(" supply"):
-        return "supply"
-    if name.endswith(" leads"):
-        return "leads"
-    if name.endswith(" filings"):
-        return "filings"
-    return "prices"
 
 
 class Service:
