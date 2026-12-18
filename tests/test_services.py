@@ -1185,3 +1185,27 @@ def test_focus_quiet_day_message(tmp_path):
         assert view.message == "与 2026-01-08 相比没有变化。"
     ov = svc.overview()
     assert view.unchanged == len(ov.holdings) + len(ov.watch) - len(view.entries)
+
+
+def test_focus_snapshot_failure_does_not_break_update(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+
+    def boom(self):
+        raise RuntimeError("bad check")
+
+    monkeypatch.setattr(Service, "_overview_full", boom)
+    report = svc.run_update()
+    failed = {r.ticker: r.message for r in report.failed}
+    assert "focus snapshot" in failed and "bad check" in failed["focus snapshot"]
+    assert any(r.ok for r in report.results)  # the fetches before it are still reported
+
+
+def test_overview_and_focus_computes_once(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+    calls = []
+    real = Service._overview_full
+    monkeypatch.setattr(Service, "_overview_full", lambda self: calls.append(1) or real(self))
+    ov, view = svc.overview_and_focus()
+    assert len(calls) == 1
+    assert list(ov.holdings["ticker"]) == list(svc.overview().holdings["ticker"])
+    assert view.message == svc.focus().message

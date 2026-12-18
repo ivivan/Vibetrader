@@ -7,10 +7,9 @@ svc = get_service()
 st.title("总览")
 require_data(svc)
 
-ov = guard(svc.overview)
+ov, focus = guard(svc.overview_and_focus)
 st.caption(f"数据截至 {ov.day}")
 
-focus = guard(svc.focus)
 st.subheader("今天要看的")
 if focus.baseline is not None:
     st.caption(f"与 {focus.baseline} 相比")
@@ -19,7 +18,7 @@ for e in focus.entries:
     st.markdown(f"{e.icon} [{e.ticker}](/stock?t={e.ticker}) {'持仓' if e.held else '观察'} · {items}")
 if focus.data:
     st.markdown(f"⚪ {focus.data}")
-if focus.entries and focus.unchanged:
+if focus.baseline is not None and focus.entries and focus.unchanged:
     st.markdown(f"其余 {focus.unchanged} 只没有变化")
 if focus.message:
     st.caption(focus.message)

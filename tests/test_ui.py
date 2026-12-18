@@ -89,6 +89,7 @@ def test_overview_focus_first_run(populated):
     assert not at.exception, at.exception
     assert any("还没有上一次更新的记录" in c.value for c in at.caption)
     assert any("AAPL" in m.value and "5 天后发布财报（盘后）" in m.value for m in at.markdown)
+    assert not any("其余" in m.value for m in at.markdown)  # no comparison was made: never "没有变化"
 
 
 def test_overview_focus_lists_change(populated, tmp_path):

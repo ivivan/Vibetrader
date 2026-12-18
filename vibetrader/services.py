@@ -59,6 +59,7 @@ from vibetrader.store.sqlite import PriceStore
 from vibetrader.update import (
     SEC_SETUP_MESSAGE,
     UpdateReport,
+    UpdateResult,
     default_event_providers,
     default_leads_provider,
     default_sentiment_providers,
@@ -526,7 +527,7 @@ class Service:
         searches = lead_searches(self.settings.research_dir)
         leads = run_leads_update(finder, self.store, searches, today, datetime.now())
         record_account_snapshot(self.store, self._raw_book())
-        self._save_focus_snapshot()
+        focus = self._save_focus_snapshot()
         return UpdateReport(
             report.results
             + events.results
@@ -535,6 +536,7 @@ class Service:
             + senti.results
             + coins.results
             + leads.results
+            + focus
         )
 
     # --- valuation ----------------------------------------------------------------------------------------
@@ -749,14 +751,28 @@ class Service:
                 )
         return out
 
-    def _save_focus_snapshot(self) -> None:
-        ov, views = self._overview_full()
-        if ov.day is not None:
-            self.store.save_focus_snapshot(ov.day, self._stock_states(ov, views))
+    def _save_focus_snapshot(self) -> list[UpdateResult]:
+        """Save today's states; a failure is one FAIL row, never an aborted update (the fetches are already done)."""
+        try:
+            ov, views = self._overview_full()
+            if ov.day is None:
+                return []
+            rows = self._stock_states(ov, views)
+            self.store.save_focus_snapshot(ov.day, rows)
+        except Exception as e:  # noqa: BLE001 - any engine or check error
+            return [UpdateResult("focus snapshot", False, 0, f"{type(e).__name__}: {e}")]
+        return [UpdateResult("focus snapshot", True, len(rows), f"{len(rows)} stocks saved for {ov.day}")]
 
     def focus(self) -> FocusView:
         """今天要看的: what changed since the previous market day's snapshot, plus earnings soon and failed fetches."""
+        return self._focus(*self._overview_full())
+
+    def overview_and_focus(self) -> tuple[Overview, FocusView]:
+        """Both for the 总览 page, from one overview computation."""
         ov, views = self._overview_full()
+        return ov, self._focus(ov, views)
+
+    def _focus(self, ov: Overview, views: dict[str, RedLinesView | None]) -> FocusView:
         if ov.day is None:
             return FocusView(None, None, [], None, 0, None)
         live = self._stock_states(ov, views)
