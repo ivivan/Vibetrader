@@ -1305,7 +1305,7 @@ def test_order_levels_view(tmp_path):
     vf = tmp_path / "research" / "NVDA" / "valuation.yaml"
     vf.write_text(
         VALUATION
-        + "bands:\n  - {low: 40, high: 60, label: 基准区间}\n  - {low: 70, high: 80, label: 需验证区间}\n",
+        + "bands:\n  - {low: 50, high: 60, label: 基准区间}\n  - {low: 66, high: 74, label: 需验证区间}\n",
         encoding="utf-8",
     )
     buy = svc.order_levels("NVDA", "buy")

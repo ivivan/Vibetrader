@@ -13,6 +13,7 @@ LOOKBACK = 250  # trading days of history behind a fill rate
 MIN_SAMPLES = 60
 MERGE_WITHIN = 0.003  # levels closer than 0.3% of the close become one row
 MAX_LEVELS = 8
+MAX_DISTANCE = 0.25  # farther prices are for the valuation to judge, not for placing an order
 
 
 def fill_rate(
@@ -82,13 +83,14 @@ def _candidates(bars: pd.DataFrame, side: str, bands: list[tuple[str, float]]) -
     keep = []
     for price, name in out:
         p = _finite(price)
-        if p is not None and (p < close if buy else p > close):
+        if p is not None and (p < close if buy else p > close) and abs(p / close - 1) <= MAX_DISTANCE:
             keep.append((p, name))
     return keep
 
 
 def order_levels(bars: pd.DataFrame, side: str, bands: list[tuple[str, float]]) -> list[OrderLevel]:
-    """Reference prices on the right side of the latest close (buy: below, sell: above), nearest first, merged, at most 8."""
+    """Reference prices on the right side of the latest close (buy: below, sell: above), within 25%, nearest first,
+    merged, at most 8."""
     if bars.empty:
         return []
     close = float(bars["close"].iloc[-1])

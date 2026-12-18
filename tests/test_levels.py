@@ -81,3 +81,14 @@ def test_level_equal_to_close_left_out():
     levels = order_levels(bars(sma50=100.0), "buy", [("基准区间上沿", 100.0)])
     assert all(lv.price < 100 for lv in levels)
     assert "50 日均线" not in {s for lv in levels for s in lv.sources}
+
+
+def test_levels_more_than_25_percent_away_are_left_out():
+    levels = order_levels(
+        bars(), "buy", [("基准区间上沿", 76.0), ("基准区间下沿", 30.0)]
+    )  # 76 = -24%, 30 = -70%
+    sources = {s for lv in levels for s in lv.sources}
+    assert "基准区间上沿" in sources and "基准区间下沿" not in sources
+    assert all(lv.distance >= -0.25 for lv in levels)
+    sell = order_levels(bars(), "sell", [("牛市定价下沿", 126.0)])  # +26%
+    assert "牛市定价下沿" not in {s for lv in sell for s in lv.sources}
