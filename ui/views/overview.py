@@ -9,6 +9,20 @@ require_data(svc)
 
 ov = guard(svc.overview)
 st.caption(f"数据截至 {ov.day}")
+
+focus = guard(svc.focus)
+st.subheader("今天要看的")
+if focus.baseline is not None:
+    st.caption(f"与 {focus.baseline} 相比")
+for e in focus.entries:
+    items = " · ".join(i.text for i in e.items)
+    st.markdown(f"{e.icon} [{e.ticker}](/stock?t={e.ticker}) {'持仓' if e.held else '观察'} · {items}")
+if focus.data:
+    st.markdown(f"⚪ {focus.data}")
+if focus.entries and focus.unchanged:
+    st.markdown(f"其余 {focus.unchanged} 只没有变化")
+if focus.message:
+    st.caption(focus.message)
 acct = ov.account or {}
 m = st.columns(2)
 m[0].metric("账户总值", money(acct.get("total")))

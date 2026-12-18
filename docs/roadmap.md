@@ -38,7 +38,8 @@ The owner decided:
 | 6 | Risk board (风险): per-stock risk for single-stock option hedges, QQQ −5% account line, move-together groups on own parts | Done, merged (`2026-12-17-risk-board-design.md`); summary names the independent directions (groups + single stocks) |
 | — | Outside articles: originals kept locally in `data/articles/<T>/`, `research/<T>/sources.md` log, compare then propose | Done (skill section); used for NOK, CRCL, HOOD on 2026-12-17 |
 | — | Gross-profit valuation (`yield_gross_profit`) and the EV ≤ 0 warning; method rule: back out the remaining quarter from full-year guidance | Done, merged (`2026-12-17-gross-profit-basis-design.md`); CRCL moved to it |
-| 7 | News and sentiment sources for red lines the stored data can't check (policy, lawsuits, sentiment, breaking news) | Batch 1 done (crowd_optimism, estimate_cuts, stablecoin_supply; Yahoo + DefiLlama). Added to 12 stocks' red lines (2026-12-18); estimate_cuts also needs the average estimate to fall ≥ 3% for 🔴 (`2026-12-18-estimate-cuts-size-design.md`). Batch 2 done: Federal Register leads on written red lines (`2026-12-18-federal-register-leads-design.md`); SEC full-text search and court records skipped by the owner. Leads added to OKLO, HOOD, CRCL, CCJ (2026-12-18; UUUU skipped: no relevant results) and the first 22 leads reviewed. Step 7 complete; next: owner picks from the later ideas |
+| 7 | News and sentiment sources for red lines the stored data can't check (policy, lawsuits, sentiment, breaking news) | Batch 1 done (crowd_optimism, estimate_cuts, stablecoin_supply; Yahoo + DefiLlama). Added to 12 stocks' red lines (2026-12-18); estimate_cuts also needs the average estimate to fall ≥ 3% for 🔴 (`2026-12-18-estimate-cuts-size-design.md`). Batch 2 done: Federal Register leads on written red lines (`2026-12-18-federal-register-leads-design.md`); SEC full-text search and court records skipped by the owner. Leads added to OKLO, HOOD, CRCL, CCJ (2026-12-18; UUUU skipped: no relevant results) and the first 22 leads reviewed. Step 7 complete |
+| 8 | Focus list (今天要看的): what changed since the previous update, top of 总览; daily per-stock snapshots | Done (`2026-12-18-focus-list-design.md`). Next: strategy review B (are the app's calls any good?) on the saved snapshots; broker CSV import not now; web front end last (owner, 2026-12-18) |
 
 ### Step 2: thesis and red lines (论文与红线)
 
@@ -115,8 +116,7 @@ The red-lines review minors (M1–M8) and the numpy warnings in the tests were f
 
 ## Later ideas (from CLAUDE.md, not scheduled; owner: discuss after step 7)
 
-- Strategy review.
+- Strategy review: version B (the app's calls vs what happened, from `focus_snapshots`) is next; version A (own trades) needs broker import.
 - Risk view.
-- Focus list.
 - Per-broker CSV import (`importers/base.py` placeholder).
 - A proper web front end; the `services.Service` seam is the boundary for the FastAPI move.

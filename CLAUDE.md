@@ -134,6 +134,14 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   fetch-log `"<T> leads"`. A lead published or first fetched after the line's `checked` date is new: the line shows 待复核 and "有 N 条新线索",
   总览 论文 gets `· 线索 N`, `--changes` section 6 lists them. Leads never change a state or the holding verdict.
   Tests pass `leads=FakeLeads(...)` to `Service`. SEC full-text search and court records were skipped (owner, 2026-12-18).
+- **Focus list (今天要看的)** (`analysis/focus.py`, design `docs/superpowers/specs/2026-12-18-focus-list-design.md`):
+  top of 总览. Every update (`Service.run_update()`; `python -m vibetrader.update` is a thin wrapper over it) saves one
+  row per 总览 stock in table `focus_snapshots` (close, band, weighted value, 建议, 异动, every red line's state /
+  待复核 / new leads) for the latest market day, replacing that day's rows. `Service.focus()` compares the live state
+  with the newest snapshot before the live day: red line newly 🔴 → 建议 change → band change → other red-line
+  changes, 待复核/leads → 异动 → bought/sold, added/removed stocks, red-lines file broken/deleted; standing items:
+  earnings within 7 days and fetches that failed in the latest update for things still tracked. Rules are fixed in
+  code; the snapshots are the history strategy review B will use.
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design
