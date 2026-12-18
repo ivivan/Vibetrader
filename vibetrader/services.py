@@ -42,7 +42,7 @@ from vibetrader.market.fedreg import LeadsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
-from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
+from vibetrader.redlines.checks import Inputs, LineResult, check_line, new_lead_count, summary
 from vibetrader.redlines.params import (
     RedLinesError,
     RedLinesFile,
@@ -752,6 +752,7 @@ class Service:
             insider_fetched=self.store.last_ok_fetch(f"{tk} insider") is not None,
             sentiment=self.store.latest_sentiment(tk),
             supply={c: self.store.get_series(f"{c} supply") for c in self.redline_coins()},
+            leads=self.store.get_leads(tk),
         )
 
     def redlines(self, ticker: str) -> RedLinesView | None:
@@ -801,7 +802,11 @@ class Service:
             return {"overheat": NO_REDLINES, "thesis": NO_REDLINES}, None, None
         if v.error:
             return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}", v
-        return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None, v
+        thesis = summary(v.thesis_broken)
+        n = new_lead_count([*v.overheat, *v.thesis_broken])
+        if n:
+            thesis += f" · 线索 {n}"
+        return {"overheat": summary(v.overheat), "thesis": thesis}, None, v
 
     # --- risk board -------------------------------------------------------------------------------------------
     def risk(self) -> RiskView:
@@ -1042,6 +1047,7 @@ class Service:
             facts_note=view.facts_note,
             redlines=(rl := self._redlines_file(tk))[0],
             redlines_error=rl[1],
+            leads=self.store.get_leads(tk),
         )
 
     def filing_text(self, ticker: str, accession: str) -> tuple[Path, list[tuple[str, int]]]:

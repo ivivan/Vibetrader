@@ -13,7 +13,7 @@ from typing import Literal
 
 import pandas as pd
 
-from vibetrader.models import Fact, Sentiment
+from vibetrader.models import Fact, LeadDoc, Sentiment
 from vibetrader.redlines.params import RedLine
 from vibetrader.valuation.params import SCENARIO_LABELS
 
@@ -39,6 +39,7 @@ class Inputs:
     supply: dict[str, pd.Series] = field(
         default_factory=dict
     )  # coin → daily circulating supply, oldest first
+    leads: dict[str, list[LeadDoc]] = field(default_factory=dict)  # line text → stored leads, newest first
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,9 @@ class LineResult:
     state: State
     message: str
     written: bool  # a written line (checked by Claude), not an automatic check
-    review_due: bool  # written line not checked since the latest filing
+    review_due: bool  # written line not checked since the latest filing, or a lead came after the check
+    leads: tuple[LeadDoc, ...] = ()  # written lines: every stored lead, newest first
+    new_leads: int = 0  # leads published after the line's check date (all of them when never checked)
 
 
 def _missing(x: float | None) -> bool:
@@ -275,12 +278,20 @@ CHECKS = {
 def check_line(line: RedLine, x: Inputs) -> LineResult:
     if line.check_type is None:
         s = line.status
+        leads = tuple(x.leads.get(line.text, ()))
+        new = sum(s is None or d.date > s.checked for d in leads)
+        tail = f"有 {new} 条新线索。" if new else ""
         if s is None:
-            return LineResult(line.text, "unknown", "尚未核查。", True, True)
-        due = x.latest_filing is not None and x.latest_filing > s.checked
-        return LineResult(line.text, s.state, f"{s.checked} 核查：{s.note}", True, due)
+            return LineResult(line.text, "unknown", "尚未核查。" + tail, True, True, leads, new)
+        due = (x.latest_filing is not None and x.latest_filing > s.checked) or new > 0
+        message = f"{s.checked} 核查：{s.note}" + (("；" if s.note else "") + tail if tail else "")
+        return LineResult(line.text, s.state, message, True, due, leads, new)
     state, message = CHECKS[line.check_type](line.fields, x)
     return LineResult(line.text, state, message, False, False)
+
+
+def new_lead_count(results: list[LineResult]) -> int:
+    return sum(r.new_leads for r in results)
 
 
 def summary(results: list[LineResult]) -> str:

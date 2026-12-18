@@ -1079,3 +1079,42 @@ def test_sentiment_and_supply_reach_the_red_lines(tmp_path):
 def test_fake_price_provider_never_fetches_sentiment(tmp_path):
     svc = make_research(tmp_path)  # FakeProvider, no sentiment providers passed: nothing reaches the network
     assert not any(t.endswith((" sentiment", " supply")) for t in svc.data_status()["ticker"])
+
+
+LEAD_FILE = "thesis_broken:\n  - text: NRC 挫折\n    status: {state: ok, checked: 2026-12-10, note: 无}\n"
+
+
+def _lead(day, number, title="Prediction Markets; Public Interest Determinations"):
+    from vibetrader.models import LeadDoc
+
+    return LeadDoc(
+        number, day, "Rule", "Commodity Futures Trading Commission", title, None, f"https://fr/{number}"
+    )
+
+
+def test_overview_thesis_cell_counts_new_leads(tmp_path):
+    svc = make_research(tmp_path)
+    redlines(svc, "MSFT", LEAD_FILE)
+    before = svc.review("MSFT")
+    svc.store.save_leads("MSFT", "NRC 挫折", [_lead(date(2026, 12, 12), "a"), _lead(date(2026, 12, 14), "b")])
+    svc.store.save_leads("MSFT", "NRC 挫折", [_lead(date(2026, 12, 9), "old")])
+    h = svc.overview().holdings.set_index("ticker")
+    assert h.loc["MSFT", "thesis"] == "🟢 0/1 · 线索 2"
+    after = svc.review("MSFT")
+    assert (after.kind, after.label) == (before.kind, before.label)
+
+
+def test_briefing_lists_leads_since_check(tmp_path):
+    from vibetrader.valuation.briefing import render_briefing
+
+    svc = make_research(tmp_path)
+    redlines(svc, "NVDA", LEAD_FILE)
+    svc.store.save_leads(
+        "NVDA", "NRC 挫折", [_lead(date(2026, 12, 12), "a"), _lead(date(2026, 12, 9), "old")]
+    )
+    six = render_briefing(svc.changes("NVDA")).split("## 6.")[1]
+    assert (
+        "  - 新线索：2026-12-12 规则 · Commodity Futures Trading Commission："
+        "[Prediction Markets; Public Interest Determinations](https://fr/a)"
+    ) in six
+    assert "https://fr/old" not in six
