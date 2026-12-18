@@ -147,6 +147,17 @@ class HoldersView:
 
 
 @dataclass(frozen=True)
+class OrderLevel:
+    """A reference price for a limit order, with how often such an order filled over the past year."""
+
+    price: float
+    sources: tuple[str, ...]  # e.g. ("20 日最低", "基准区间上沿")
+    distance: float  # signed fraction from the close: -0.042 = 4.2% below
+    fill_1d: float | None  # share of past days the next day's low (buy) / high (sell) reached it
+    fill_5d: float | None  # the same within the next 5 trading days
+
+
+@dataclass(frozen=True)
 class InsiderTrade:
     """One non-derivative transaction from an SEC Form 4."""
 
