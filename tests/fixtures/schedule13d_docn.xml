@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?><edgarSubmission xmlns="http://www.sec.gov/edgar/schedule13D" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <schemaVersion>X0202</schemaVersion>
+<headerData>
+    <submissionType>SCHEDULE 13D/A</submissionType>
+    <filerInfo>
+      <filer>
+        <filerCredentials>
+          <cik>0001508226</cik>
+          <ccc>XXXXXXXX</ccc>
+        </filerCredentials>
+      </filer>
+      <liveTestFlag>LIVE</liveTestFlag>
+
+
+
+    </filerInfo>
+  </headerData>
+  <formData>
+    <coverPageHeader>
+      <amendmentNo>7</amendmentNo>
+      <securitiesClassTitle>Common Stock, $0.000025 par value</securitiesClassTitle>
+      <dateOfEvent>08/04/2026</dateOfEvent>
+      <previouslyFiledFlag>false</previouslyFiledFlag>
+      <issuerInfo>
+        <issuerCIK>0001582961</issuerCIK>
+        <issuerCusips>
+          <issuerCusipNumber>25402D102</issuerCusipNumber>
+        </issuerCusips>
+        <issuerName>DigitalOcean Holdings, Inc.</issuerName>
+        <address>
+          <street1 xmlns="http://www.sec.gov/edgar/common">105 Edgeview Drive, Suite 425</street1>
+          <city xmlns="http://www.sec.gov/edgar/common">Broomfield</city>
+          <stateOrCountry xmlns="http://www.sec.gov/edgar/common">CO</stateOrCountry>
+          <zipCode xmlns="http://www.sec.gov/edgar/common">80021</zipCode>
+        </address>
+      </issuerInfo>
+      <authorizedPersons>
+        <notificationInfo>
+          <personName>Alejandro Moreno</personName>
+          <personPhoneNum>(212) 247-6400</personPhoneNum>
+          <personAddress>
+            <street1 xmlns="http://www.sec.gov/edgar/common">Access Industries, Inc.</street1>
+            <street2 xmlns="http://www.sec.gov/edgar/common">40 West 57th St., 28th Floor</street2>
+            <city xmlns="http://www.sec.gov/edgar/common">New York</city>
+            <stateOrCountry xmlns="http://www.sec.gov/edgar/common">NY</stateOrCountry>
+            <zipCode xmlns="http://www.sec.gov/edgar/common">10019</zipCode>
+          </personAddress>
+        </notificationInfo>
+        <notificationInfo>
+          <personName>Langhorne S. Perrow</personName>
+          <personPhoneNum>(212) 247-6400</personPhoneNum>
+          <personAddress>
+            <street1 xmlns="http://www.sec.gov/edgar/common">Access Industries, Inc.</street1>
+            <street2 xmlns="http://www.sec.gov/edgar/common">40 West 57th St., 28th Floor</street2>
+            <city xmlns="http://www.sec.gov/edgar/common">New York</city>
+            <stateOrCountry xmlns="http://www.sec.gov/edgar/common">NY</stateOrCountry>
+            <zipCode xmlns="http://www.sec.gov/edgar/common">10019</zipCode>
+          </personAddress>
+        </notificationInfo>
+        <notificationInfo>
+          <personName>Nicholas P. Pellicani</personName>
+          <personPhoneNum>44 20 7786 9000</personPhoneNum>
+          <personAddress>
+            <street1 xmlns="http://www.sec.gov/edgar/common">Debevoise &amp; Plimpton LLP</street1>
+            <street2 xmlns="http://www.sec.gov/edgar/common">The Northcliffe, 28 Tudor Street</street2>
+            <city xmlns="http://www.sec.gov/edgar/common">London</city>
+            <stateOrCountry xmlns="http://www.sec.gov/edgar/common">X0</stateOrCountry>
+            <zipCode xmlns="http://www.sec.gov/edgar/common">EC4Y 0AY</zipCode>
+          </personAddress>
+        </notificationInfo>
+      </authorizedPersons>
+    </coverPageHeader>
+    <reportingPersons>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0001508226</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>Access Industries Management, LLC</reportingPersonName>
+        <fundType>AF</fundType>
+        <legalProceedings>N</legalProceedings>
+        <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>18653451</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>18653451</sharedDispositivePower>
+        <aggregateAmountOwned>18653451</aggregateAmountOwned>
+        <isAggregateExcludeShares>N</isAggregateExcludeShares>
+        <percentOfClass>15.86</percentOfClass>
+        <typeOfReportingPerson>OO</typeOfReportingPerson>
+        <commentContent>Row 13: All percentages of ownership of the Common Stock by Reporting Persons presented in this Statement are based on an aggregate of 117,579,550 shares of Common Stock issued and outstanding as of July 30, 2026, as disclosed in the Issuer's Form 10-Q filed with the Securities and Exchange Commission (the "SEC") on August 4, 2026.</commentContent>
+      </reportingPersonInfo>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0001391297</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>Access Industries Holdings LLC</reportingPersonName>
+        <fundType>AF</fundType>
+        <legalProceedings>N</legalProceedings>
+        <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>155665</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>155665</sharedDispositivePower>
+        <aggregateAmountOwned>155665</aggregateAmountOwned>
+        <isAggregateExcludeShares>Y</isAggregateExcludeShares>
+        <percentOfClass>0.13</percentOfClass>
+        <typeOfReportingPerson>OO</typeOfReportingPerson>
+        <commentContent>Row 13: All percentages of ownership of the Common Stock by Reporting Persons presented in this Statement are based on an aggregate of 117,579,550 shares of Common Stock issued and outstanding as of July 30, 2026, as disclosed in the Issuer's Form 10-Q filed with the SEC on August 4, 2026.</commentContent>
+      </reportingPersonInfo>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0001849909</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>AI Droplet Holdings LLC</reportingPersonName>
+        <fundType>WC</fundType>
+        <legalProceedings>N</legalProceedings>
+        <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+        <soleVotingPower>18378199</soleVotingPower>
+        <sharedVotingPower>119587</sharedVotingPower>
+        <soleDispositivePower>18378199</soleDispositivePower>
+        <sharedDispositivePower>119587</sharedDispositivePower>
+        <aggregateAmountOwned>18497786</aggregateAmountOwned>
+        <isAggregateExcludeShares>Y</isAggregateExcludeShares>
+        <percentOfClass>15.73</percentOfClass>
+        <typeOfReportingPerson>OO</typeOfReportingPerson>
+        <commentContent>Row 13: All percentages of ownership of the Common Stock by Reporting Persons presented in this Statement are based on an aggregate of 117,579,550 shares of Common Stock issued and outstanding as of July 30, 2026, as disclosed in the Issuer's Form 10-Q filed with the SEC on August 4, 2026.</commentContent>
+      </reportingPersonInfo>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0001849905</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>AI Droplet Sharing LLC</reportingPersonName>
+        <fundType>WC</fundType>
+        <legalProceedings>N</legalProceedings>
+        <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+        <soleVotingPower>155665</soleVotingPower>
+        <sharedVotingPower>0</sharedVotingPower>
+        <soleDispositivePower>155665</soleDispositivePower>
+        <sharedDispositivePower>0</sharedDispositivePower>
+        <aggregateAmountOwned>155665</aggregateAmountOwned>
+        <isAggregateExcludeShares>Y</isAggregateExcludeShares>
+        <percentOfClass>0.13</percentOfClass>
+        <typeOfReportingPerson>OO</typeOfReportingPerson>
+        <commentContent>Row 13: All percentages of ownership of the Common Stock by Reporting Persons presented in this Statement are based on an aggregate of 117,579,550 shares of Common Stock issued and outstanding as of July 30, 2026, as disclosed in the Issuer's Form 10-Q filed with the SEC on August 4, 2026.</commentContent>
+      </reportingPersonInfo>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0001854071</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>AI Droplet Subsidiary LLC</reportingPersonName>
+        <fundType>WC</fundType>
+        <legalProceedings>N</legalProceedings>
+        <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+        <soleVotingPower>119587</soleVotingPower>
+        <sharedVotingPower>0</sharedVotingPower>
+        <soleDispositivePower>119587</soleDispositivePower>
+        <sharedDispositivePower>0</sharedDispositivePower>
+        <aggregateAmountOwned>119587</aggregateAmountOwned>
+        <isAggregateExcludeShares>Y</isAggregateExcludeShares>
+        <percentOfClass>0.10</percentOfClass>
+        <typeOfReportingPerson>OO</typeOfReportingPerson>
+        <commentContent>Row 13: All percentages of ownership of the Common Stock by Reporting Persons presented in this Statement are based on an aggregate of 117,579,550 shares of Common Stock issued and outstanding as of July 30, 2026, as disclosed in the Issuer's Form 10-Q filed with the SEC on August 4, 2026.</commentContent>
+      </reportingPersonInfo>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0001326628</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>Len Blavatnik</reportingPersonName>
+        <fundType>AF</fundType>
+        <legalProceedings>N</legalProceedings>
+        <citizenshipOrOrganization>X1</citizenshipOrOrganization>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>18653451</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>18653451</sharedDispositivePower>
+        <aggregateAmountOwned>18653451</aggregateAmountOwned>
+        <isAggregateExcludeShares>N</isAggregateExcludeShares>
+        <percentOfClass>15.86</percentOfClass>
+        <typeOfReportingPerson>IN</typeOfReportingPerson>
+        <commentContent>Row 13: All percentages of ownership of the Common Stock by Reporting Persons presented in this Statement are based on an aggregate of 117,579,550 shares of Common Stock issued and outstanding as of July 30, 2026, as disclosed in the Issuer's Form 10-Q filed with the SEC on August 4, 2026.</commentContent>
+      </reportingPersonInfo>
+    </reportingPersons>
+    <items1To7>
+      <item1>
+        <securityTitle>Common Stock, $0.000025 par value</securityTitle>
+        <issuerName>DigitalOcean Holdings, Inc.</issuerName>
+        <issuerPrincipalAddress>
+          <street1 xmlns="http://www.sec.gov/edgar/common">105 Edgeview Drive, Suite 425</street1>
+          <city xmlns="http://www.sec.gov/edgar/common">Broomfield</city>
+          <stateOrCountry xmlns="http://www.sec.gov/edgar/common">CO</stateOrCountry>
+          <zipCode xmlns="http://www.sec.gov/edgar/common">80021</zipCode>
+        </issuerPrincipalAddress>
+        <commentText>This Amendment No. 7 to Schedule 13D is being filed by Access Industries Management, LLC ("AIM"), Access Industries Holdings LLC ("AIH"), AI Droplet Holdings LLC ("Holdings"), AI Droplet Sharing LLC ("Sharing"), AI Droplet Subsidiary LLC ("Subsidiary") and Len Blavatnik (collectively, the "Reporting Persons", and each, a "Reporting Person") to report a change in the percentage of shares of common stock, $0.000025 par value per share (the "Common Stock"), of DigitalOcean Holdings, Inc. (the "Issuer") beneficially owned by the Reporting Persons.
+
+The Schedule 13D filed by the Reporting Persons with the Securities and Exchange Commission (the "SEC") on April 5, 2021, as amended and supplemented by Amendment No. 1 to the Schedule 13D filed by the Reporting Persons with the SEC on November 8, 2022, Amendment No. 2 to the Schedule 13D filed by the Reporting Persons with the SEC on July 12, 2023, Amendment No. 3 to the Schedule 13D filed by the Reporting Persons with the SEC on August 12, 2024, Amendment No. 4 to the Schedule 13D filed by the Reporting Persons with the SEC on June 6, 2025, Amendment No. 5 to the Schedule 13D filed by the Reporting Persons with the SEC on May 11, 2026 and Amendment No. 6 to the Schedule 13D filed by the Reporting Persons with the SEC on May 15, 2026 (the "Schedule") is hereby amended and supplemented by the Reporting Persons as set forth below in this Amendment No. 7. This amendment is filed by the Reporting Persons in accordance with Rule 13d-2 of the Securities Exchange Act of 1934, as amended, and refers only to information that has materially changed since the filing of the Schedule. The items identified below, or the particular paragraphs of such items which are identified below, are amended as set forth below. Unless otherwise indicated, all capitalized terms used and not defined herein have the respective meanings assigned to them in the Schedule.</commentText>
+      </item1>
+      <item5>
+        <percentageOfClassSecurities>The disclosure in Items 5(a) and (b) to the Schedule is hereby amended and restated as follows:
+
+(a) and (b) The responses of each of the Reporting Persons with respect to Rows 11, 12, and 13 of the cover pages of this Schedule 13D that relate to the aggregate number and percentage of Common Stock (including but not limited to footnotes to such information) are incorporated herein by reference.</percentageOfClassSecurities>
+        <numberOfShares>The responses of each of the Reporting Persons with respect to Rows 7, 8, 9, and 10 of the cover pages of this Schedule 13D that relate to the number of Common Stock as to which each of the persons or entities referenced in Item 2 above has sole or shared power to vote or to direct the vote of and sole or shared power to dispose of or to direct the disposition of (including but not limited to footnotes to such information) are incorporated herein by reference.</numberOfShares>
+        <listOfShareholders>18,378,199 shares of Common Stock are owned directly by Holdings and may be deemed to be beneficially owned by AIM and Len Blavatnik because (i) AIM is the sole manager of Holdings and (ii) Len Blavatnik controls AIM and a majority of the outstanding voting interests in Holdings. Each of the Reporting Persons (other than Holdings), and each of their affiliated entities and the officers, partners, members and managers thereof, disclaims beneficial ownership of these securities.
+
+155,665 shares of Common Stock are owned directly by Sharing and may be deemed to be beneficially owned by AIM, AIH and Len Blavatnik because (i) AIM is the sole manager of Sharing and AIH, (ii) AIH controls all of the outstanding voting interests in Sharing and (iii) Len Blavatnik controls AIM and a majority of the outstanding voting interests in AIH. Each of the Reporting Persons (other than Sharing), and each of their affiliated entities and the officers, partners, members and managers thereof, disclaims beneficial ownership of these securities.
+
+119,587 shares of Common Stock are owned directly by Subsidiary and may be deemed to be beneficially owned by AIM, Holdings and Len Blavatnik because (i) AIM is the sole manager of Subsidiary and Holdings, (ii) Holdings owns all of the equity interests in Subsidiary and (iii) Len Blavatnik controls AIM and a majority of the outstanding voting interests in Holdings. Each of the Reporting Persons (other than Subsidiary), and each of their affiliated entities and the officers, partners, members and managers thereof, disclaims beneficial ownership of these securities.</listOfShareholders>
+      </item5>
+      <item7>
+        <filedExhibits>99.12 Joint Filing Agreement, dated as of August 6, 2026</filedExhibits>
+      </item7>
+    </items1To7>
+    <signatureInfo>
+      <signaturePerson>
+        <signatureReportingPerson>Access Industries Management, LLC</signatureReportingPerson>
+        <signatureDetails>
+          <signature>/s/ Alejandro Moreno</signature>
+          <title>Executive Vice President, General Counsel/Alejandro Moreno</title>
+          <date>08/06/2026</date>
+        </signatureDetails>
+      </signaturePerson>
+      <signaturePerson>
+        <signatureReportingPerson>Access Industries Holdings LLC</signatureReportingPerson>
+        <signatureDetails>
+          <signature>/s/ Alejandro Moreno</signature>
+          <title>By: Access Industries Management, LLC, its manager; its Executive Vice President, General Counsel/Alejandro Moreno</title>
+          <date>08/06/2026</date>
+        </signatureDetails>
+      </signaturePerson>
+      <signaturePerson>
+        <signatureReportingPerson>AI Droplet Holdings LLC</signatureReportingPerson>
+        <signatureDetails>
+          <signature>/s/ Alejandro Moreno</signature>
+          <title>By: Access Industries Management, LLC, its manager; its Executive Vice President, General Counsel/Alejandro Moreno</title>
+          <date>08/06/2026</date>
+        </signatureDetails>
+      </signaturePerson>
+      <signaturePerson>
+        <signatureReportingPerson>AI Droplet Sharing LLC</signatureReportingPerson>
+        <signatureDetails>
+          <signature>/s/ Alejandro Moreno</signature>
+          <title>By: Access Industries Management, LLC, its manager; its Executive Vice President, General Counsel/Alejandro Moreno</title>
+          <date>08/06/2026</date>
+        </signatureDetails>
+      </signaturePerson>
+      <signaturePerson>
+        <signatureReportingPerson>AI Droplet Subsidiary LLC</signatureReportingPerson>
+        <signatureDetails>
+          <signature>/s/ Alejandro Moreno</signature>
+          <title>By: Access Industries Management, LLC, its manager; its Executive Vice President, General Counsel/Alejandro Moreno</title>
+          <date>08/06/2026</date>
+        </signatureDetails>
+      </signaturePerson>
+      <signaturePerson>
+        <signatureReportingPerson>Len Blavatnik</signatureReportingPerson>
+        <signatureDetails>
+          <signature>*/s/ Alejandro Moreno</signature>
+          <title>By: Alejandro Moreno as Attorney-in-Fact</title>
+          <date>08/06/2026</date>
+        </signatureDetails>
+      </signaturePerson>
+      <commentText>*The above signed, by signing his name hereto, executes this Amendment No. 7 to Schedule 13D pursuant to the Limited Power of Attorney executed on behalf of Mr. Blavatnik and filed herewith.</commentText>
+    </signatureInfo>
+  </formData>
+
+</edgarSubmission>

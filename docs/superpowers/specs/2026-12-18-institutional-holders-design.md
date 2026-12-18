@@ -41,9 +41,9 @@
   内部人士交易相同（有红线文件的股票）。目前存的申报从 2025-12 开始。
 - 获取：每份申报只下载、解析一次（同 Form 4 的做法：`filings.url` 去掉样式表目录 `xslSCHEDULE_13G_X02/` 等就是原始
   XML）。网络请求走 `events.SecFilings._fetch`（带联系人 User-Agent；没有联系人时跳过，沿用现有的设置提示）。
-- 解析（新模块 `market/holders.py`，纯函数，可用固定 XML 测试）：取第一个申报人（reporting person）的名称、合计持股数
+- 解析（新模块 `market/holders.py`，纯函数，可用固定 XML 测试）：取持股比例最大的申报人（reporting person；集团申报里就是集团合计，同比例取第一个）的名称、合计持股数
   （aggregate amount）、持股比例（percent of class，原文 3.8 表示 3.8%）、事件日期（date of event）、表格类型。
-  同一份申报里的其他申报人（例如富达的 Abigail P. Johnson）是同一笔持股，不重复计算。
+  同一份申报里的其他申报人（例如富达的 Abigail P. Johnson，或集团的各个子公司）不重复计算。
 - 解析失败（旧的非 XML 格式等）：保存一行“无法读取”，标签页显示“无法读取，可打开原文”，从不当作 0%。
 - 存储：新表 `holder_filings`（主键 accession + ticker；ticker、form、filed、event_date、filer、shares、percent、
   parsed 标志）。fetch-log 行 `"<T> holders"`。

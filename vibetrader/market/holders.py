@@ -1,0 +1,85 @@
+"""Holders of a company: SEC Schedule 13D/13G (more than 5%) parsed from XML. Network access lives in events.SecFilings."""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET  # SEC EDGAR is the only source; expat limits entity expansion
+from datetime import date, datetime
+
+from vibetrader.models import HolderFiling
+
+_BASE = ("SC 13D", "SC 13G", "SCHEDULE 13D", "SCHEDULE 13G")
+HOLDER_FORMS = frozenset([*_BASE, *(f"{f}/A" for f in _BASE)])
+
+_STYLESHEET = re.compile(r"/xsl[^/]+/")
+_NAME = "reportingPersonName"
+_SHARES = ("reportingPersonBeneficiallyOwnedAggregateNumberOfShares", "aggregateAmountOwned")
+_PERCENT = ("classPercent", "percentOfClass")
+_EVENT = ("eventDateRequiresFilingThisStatement", "dateOfEvent")
+_SUFFIXES = re.compile(r"[^\w]+")
+
+
+def raw_xml_url(url: str) -> str:
+    """EDGAR's index points at an HTML rendering (…/xslSCHEDULE_13G_X02/primary_doc.xml); the raw XML drops that folder."""
+    return _STYLESHEET.sub("/", url)
+
+
+def normalize_name(name: str) -> str:
+    """For matching one holder across filings: case and punctuation ignored."""
+    return " ".join(_SUFFIXES.sub(" ", name.upper()).split())
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child(node: ET.Element, names: tuple[str, ...] | str) -> str:
+    names = (names,) if isinstance(names, str) else names
+    for c in node:
+        if _local(c.tag) in names:
+            return (c.text or "").strip()
+    return ""
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text.replace(",", "")) if text else None
+    except ValueError:
+        return None
+
+
+def _date(text: str) -> date | None:
+    for fmt in ("%m/%d/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def parse_schedule13(ticker: str, accession: str, form: str, filed: date, xml: str) -> HolderFiling:
+    """The cover page's reporting persons → the one with the largest percent (a group's total; ties → first)."""
+    unread = HolderFiling(ticker, accession, form, filed, None, "", None, None, False)
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return unread
+    event = None
+    people = []
+    for node in root.iter():
+        if event is None and _local(node.tag) in _EVENT:
+            event = _date((node.text or "").strip())
+        kids = {_local(c.tag) for c in node}
+        # A cover-page block has the name and the percent side by side; later repeats (Item 4, signatures) don't.
+        if _NAME in kids and kids & set(_PERCENT):
+            people.append(
+                (_child(node, _NAME), _number(_child(node, _SHARES)), _number(_child(node, _PERCENT)))
+            )
+    if not people:
+        return unread
+    best = people[0]
+    for p in people[1:]:
+        if p[2] is not None and (best[2] is None or p[2] > best[2]):
+            best = p
+    name, shares, percent = best
+    return HolderFiling(ticker, accession, form, filed, event, name, shares, percent, True)

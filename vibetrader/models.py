@@ -81,6 +81,22 @@ class Filing:
 
 
 @dataclass(frozen=True)
+class HolderFiling:
+    """One Schedule 13D/13G (a holder of more than 5%, or leaving that level), read from its XML."""
+
+    ticker: str
+    accession: str
+    form: str  # e.g. "SCHEDULE 13G/A"
+    filed: datetime.date
+    event_date: datetime.date | None
+    filer: str  # the reporting person with the largest percent (a group's total)
+    shares: float | None
+    percent: float | None  # 3.8 means 3.8%
+    parsed: bool  # False: the document could not be read (old text format, broken XML)
+    url: str = ""
+
+
+@dataclass(frozen=True)
 class InsiderTrade:
     """One non-derivative transaction from an SEC Form 4."""
 
