@@ -155,7 +155,9 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   `docs/superpowers/specs/2026-12-18-institutional-holders-design.md`): reference only. Red-line stocks' 13D/13G filings
   (already in `filings`) are downloaded once and parsed from XML (`filings.url` without the `xsl…/` folder): the
   reporting person with the largest percent (a group's total), shares, percent, event date; table `holder_filings`,
-  fetch-log `"<T> holders"`; unreadable → kept with `parsed=0`, shown 无法读取. Yahoo `major_holders` +
+  fetch-log `"<T> holders"`; unreadable → kept with `parsed=0`, shown 无法读取. Filings about another company (issuer CIK in the XML ≠ the
+  stock's CIK, e.g. Robinhood filing on its own funds) are kept as `other_issuer` and never shown. An exit to below 5%
+  whose fund family (first word, e.g. VANGUARD) still files ≥ 5% later or is in Yahoo's top 10 reads 转由关联机构申报, not an exit. Yahoo `major_holders` +
   `institutional_holders` (top 10) at most weekly; tables `institution_snapshots` / `institution_holders`, fetch-log
   `"<T> institutions"`; tests pass `institutions=FakeInstitutions(...)` (real Yahoo only when `provider` is None). Events
   (fixed): below 5% on a `/A`; ≥ 1 point lower than the same holder's previous filing; a new 13D or 13G → 13D; one per

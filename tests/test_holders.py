@@ -299,3 +299,90 @@ def test_none_percent_never_fires():
     unread = holder_rows([hf("c", date(2026, 9, 30), None, filer="", parsed=False)])
     assert unread[0].event is None and unread[0].change == "无法读取"
     assert holder_alerts(rows + unread) == ()
+
+
+# --- real-data fixes ---------------------------------------------------------------------------------------------
+def test_parse_reads_the_issuer_cik():
+    assert (
+        parse_schedule13(
+            "NOK", "a", "SCHEDULE 13G/A", date(2026, 11, 5), fixture("schedule13g_nok.xml")
+        ).issuer_cik
+        == 924613
+    )
+    assert (
+        parse_schedule13(
+            "DOCN", "b", "SCHEDULE 13D/A", date(2026, 8, 6), fixture("schedule13d_docn.xml")
+        ).issuer_cik
+        == 1582961
+    )
+
+
+def test_filing_about_another_company_is_left_out(store):
+    # Robinhood (HOOD, CIK 1783879) filed as a holder of its own fund: EDGAR lists it under HOOD's CIK.
+    hood = Filing(
+        "HOOD",
+        1783879,
+        "acc-x",
+        "SCHEDULE 13G",
+        date(2026, 11, 2),
+        None,
+        "",
+        "",
+        f"{BASE}/acc-x/xslSCHEDULE_13G_X02/primary_doc.xml",
+    )
+    store.upsert_filings([hood])
+    events = FakeEvents(insider={f"{BASE}/acc-x/primary_doc.xml": fixture("schedule13g_other_issuer.xml")})
+    run_holders_update(events, store, ["HOOD"], NOW)
+    assert store.holder_filings("HOOD") == []
+    assert store.parsed_holder_accessions("HOOD") == {"acc-x"}  # remembered, not downloaded again
+    run_holders_update(events, store, ["HOOD"], NOW)
+    assert events.insider_calls == 1
+
+
+def test_handover_to_an_affiliate_is_not_an_exit():
+    rows = holder_rows(
+        [
+            hf("a", date(2026, 3, 13), 0.0, filer="The Vanguard Group"),
+            hf("b", date(2026, 3, 31), 7.48, "SCHEDULE 13G", filer="Vanguard Capital Management"),
+        ]
+    )
+    exit_row = next(r for r in rows if r.filing.accession == "a")
+    assert (exit_row.event, exit_row.change) == (None, "转由关联机构申报")
+    assert holder_alerts(rows) == ()
+
+
+def test_handover_seen_in_yahoo_holders_is_not_an_exit():
+    rows = holder_rows(
+        [hf("a", date(2026, 3, 13), 0.0, filer="The Vanguard Group")],
+        related=["Vanguard Portfolio Management LLC"],
+    )
+    assert (rows[0].event, rows[0].change) == (None, "转由关联机构申报")
+
+
+def test_unrelated_names_do_not_cancel_an_exit():
+    rows = holder_rows(
+        [hf("a", date(2026, 9, 30), 3.8, filer="FMR LLC")],
+        related=["Blackrock Inc.", "Vanguard Capital Management LLC"],
+    )
+    assert rows[0].event == "below5"
+
+
+def test_old_holder_table_is_read_again_once(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "m.db"
+    with sqlite3.connect(db) as c:
+        c.execute(
+            "CREATE TABLE holder_filings(ticker TEXT, accession TEXT, form TEXT, filed TEXT, event_date TEXT,"
+            " filer TEXT, shares REAL, percent REAL, parsed INTEGER, url TEXT, at TEXT, PRIMARY KEY(accession, ticker))"
+        )
+        c.execute(
+            "INSERT INTO holder_filings VALUES ('HOOD','x','SCHEDULE 13G','2026-11-02',NULL,'Robinhood Markets, Inc.',1,12.0,1,'u','t')"
+        )
+    s = PriceStore(db)
+    assert s.parsed_holder_accessions("HOOD") == set()  # cleared: downloaded and checked again
+    s.save_holder_filing(
+        HolderFiling("HOOD", "y", "SCHEDULE 13G", date(2026, 4, 30), None, "V", 1, 7.5, True, "u", 1783879),
+        NOW,
+    )
+    assert PriceStore(db).parsed_holder_accessions("HOOD") == {"y"}  # a second open keeps the new rows

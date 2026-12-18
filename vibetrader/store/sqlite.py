@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS sentiment(ticker TEXT, date TEXT, target_mean REAL, t
 CREATE TABLE IF NOT EXISTS leads(ticker TEXT, line TEXT, number TEXT, date TEXT, type TEXT, agencies TEXT,
     title TEXT, abstract TEXT, url TEXT, found TEXT, PRIMARY KEY(ticker, line, number));
 CREATE TABLE IF NOT EXISTS holder_filings(ticker TEXT, accession TEXT, form TEXT, filed TEXT, event_date TEXT,
-    filer TEXT, shares REAL, percent REAL, parsed INTEGER, url TEXT, at TEXT, PRIMARY KEY(accession, ticker));
+    filer TEXT, shares REAL, percent REAL, parsed INTEGER, url TEXT, at TEXT, issuer_cik INTEGER, other_issuer INTEGER,
+    PRIMARY KEY(accession, ticker));
 CREATE TABLE IF NOT EXISTS institution_snapshots(ticker TEXT, date TEXT, inst_pct REAL, inst_count INTEGER,
     PRIMARY KEY(ticker, date));
 CREATE TABLE IF NOT EXISTS institution_holders(ticker TEXT, date TEXT, rank INTEGER, name TEXT, reported TEXT,
@@ -88,6 +89,12 @@ class PriceStore:
                     "INSERT OR IGNORE INTO insider_parsed SELECT accession, ticker, at FROM insider_parsed_old"
                 )
                 c.execute("DROP TABLE insider_parsed_old")
+            # Upgrade: holder filings gained the issuer check; rows saved without it are read again once.
+            have = {r[1] for r in c.execute("PRAGMA table_info(holder_filings)")}
+            if "other_issuer" not in have:
+                c.execute("ALTER TABLE holder_filings ADD COLUMN issuer_cik INTEGER")
+                c.execute("ALTER TABLE holder_filings ADD COLUMN other_issuer INTEGER")
+                c.execute("DELETE FROM holder_filings")
             # Upgrade: focus snapshots gained the big-holder alerts known that day (NULL = before 机构持仓).
             have = {r[1] for r in c.execute("PRAGMA table_info(focus_snapshots)")}
             if "holder_alerts" not in have:
@@ -443,7 +450,7 @@ class PriceStore:
         iso = lambda d: None if d is None else d.isoformat()
         with self._conn() as c:
             c.execute(
-                "INSERT OR REPLACE INTO holder_filings VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO holder_filings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     f.ticker,
                     f.accession,
@@ -456,6 +463,8 @@ class PriceStore:
                     int(f.parsed),
                     f.url,
                     at.isoformat(timespec="seconds"),
+                    f.issuer_cik,
+                    int(f.other_issuer),
                 ),
             )
 
@@ -470,7 +479,7 @@ class PriceStore:
         with self._conn() as c:
             rows = c.execute(
                 "SELECT ticker, accession, form, filed, event_date, filer, shares, percent, parsed, url"
-                " FROM holder_filings WHERE ticker = ?",
+                " FROM holder_filings WHERE ticker = ? AND NOT COALESCE(other_issuer, 0)",
                 (ticker,),
             ).fetchall()
         out = [

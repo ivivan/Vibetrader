@@ -94,6 +94,8 @@ class HolderFiling:
     percent: float | None  # 3.8 means 3.8%
     parsed: bool  # False: the document could not be read (old text format, broken XML)
     url: str = ""
+    issuer_cik: int | None = None  # the company the filing is about (from the XML)
+    other_issuer: bool = False  # about another company (e.g. the stock's own fund), listed under our CIK
 
 
 @dataclass(frozen=True)

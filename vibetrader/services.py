@@ -873,13 +873,20 @@ class Service:
     def holders(self, ticker: str) -> HoldersView:
         """13D/13G holders above 5% (newest first, each compared with its previous filing) and Yahoo's latest snapshot."""
         tk = ticker.upper()
-        return HoldersView(tk, holder_rows(self.store.holder_filings(tk)), self.store.latest_institutions(tk))
+        inst = self.store.latest_institutions(tk)
+        return HoldersView(tk, holder_rows(self.store.holder_filings(tk), self._yahoo_names(inst)), inst)
+
+    @staticmethod
+    def _yahoo_names(inst) -> tuple[str, ...]:
+        return tuple(h.name for h in inst.holders) if inst is not None else ()
 
     def _all_holder_alerts(self) -> dict[str, tuple[HolderAlert, ...]]:
         return {t: self.holder_alerts(t) for t in self.redline_tickers()}
 
     def holder_alerts(self, ticker: str) -> tuple[HolderAlert, ...]:
-        return holder_alerts(holder_rows(self.store.holder_filings(ticker.upper())))
+        tk = ticker.upper()
+        names = self._yahoo_names(self.store.latest_institutions(tk))
+        return holder_alerts(holder_rows(self.store.holder_filings(tk), names))
 
     # --- red lines --------------------------------------------------------------------------------------------
     def redline_tickers(self) -> list[str]:

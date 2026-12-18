@@ -285,7 +285,8 @@ def run_holders_update(
                 errors.append(f"{f.accession}: {type(e).__name__}: {e}")
                 continue
             parsed = parse_schedule13(t, f.accession, f.form, f.filed, xml)
-            store.save_holder_filing(replace(parsed, url=f.url), now)
+            other = parsed.issuer_cik is not None and parsed.issuer_cik != int(f.cik)
+            store.save_holder_filing(replace(parsed, url=f.url, other_issuer=other), now)
             done += 1
         message = f"{done} new filings"
         if errors:

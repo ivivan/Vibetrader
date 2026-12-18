@@ -20,6 +20,7 @@ _NAME = "reportingPersonName"
 _SHARES = ("reportingPersonBeneficiallyOwnedAggregateNumberOfShares", "aggregateAmountOwned")
 _PERCENT = ("classPercent", "percentOfClass")
 _EVENT = ("eventDateRequiresFilingThisStatement", "dateOfEvent")
+_ISSUER = ("issuerCik", "issuerCIK")
 _SUFFIXES = re.compile(r"[^\w]+")
 
 
@@ -68,9 +69,12 @@ def parse_schedule13(ticker: str, accession: str, form: str, filed: date, xml: s
         root = ET.fromstring(xml)
     except ET.ParseError:
         return unread
-    event = None
+    event = issuer = None
     people = []
     for node in root.iter():
+        if issuer is None and _local(node.tag) in _ISSUER:
+            n = _number((node.text or "").strip())
+            issuer = None if n is None else int(n)
         if event is None and _local(node.tag) in _EVENT:
             event = _date((node.text or "").strip())
         kids = {_local(c.tag) for c in node}
@@ -86,7 +90,7 @@ def parse_schedule13(ticker: str, accession: str, form: str, filed: date, xml: s
         if p[2] is not None and (best[2] is None or p[2] > best[2]):
             best = p
     name, shares, percent = best
-    return HolderFiling(ticker, accession, form, filed, event, name, shares, percent, True)
+    return HolderFiling(ticker, accession, form, filed, event, name, shares, percent, True, issuer_cik=issuer)
 
 
 # --- Yahoo institutional holders --------------------------------------------------------------------------------

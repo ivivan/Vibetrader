@@ -36,13 +36,46 @@ def _row(f: HolderFiling, prev: HolderFiling | None) -> HolderRow:
     return HolderRow(f, before, None, change)
 
 
-def holder_rows(filings: list[HolderFiling]) -> list[HolderRow]:
-    """Each filing compared with the previous readable filing of the same holder (oldest-first input); newest first out."""
+def _family(name: str) -> str:
+    """A fund family's first word: "The Vanguard Group" and "Vanguard Capital Management LLC" → "VANGUARD"."""
+    words = normalize_name(name).split()
+    if words and words[0] == "THE":
+        words = words[1:]
+    return words[0] if words else ""
+
+
+def _handed_over(f: HolderFiling, filings: list[HolderFiling], related: list[str]) -> bool:
+    """An exit that only moved the stake to an affiliate (e.g. Vanguard's 2026 split into two filers)."""
+    own, fam = normalize_name(f.filer), _family(f.filer)
+    if not fam:
+        return False
+    when = f.event_date or f.filed
+    for g in filings:
+        if (
+            g.parsed
+            and _family(g.filer) == fam
+            and normalize_name(g.filer) != own
+            and g.percent is not None
+            and g.percent >= FIVE
+            and (g.event_date or g.filed) >= when
+        ):
+            return True
+    return any(_family(n) == fam and normalize_name(n) != own for n in related)
+
+
+def holder_rows(filings: list[HolderFiling], related: list[str] | tuple[str, ...] = ()) -> list[HolderRow]:
+    """Each filing compared with the previous readable filing of the same holder; newest first out.
+
+    `related`: other holder names known to hold the stock (Yahoo's top 10), used to spot hand-overs to affiliates.
+    """
     last: dict[str, HolderFiling] = {}
     out = []
     for f in sorted(filings, key=lambda f: (f.event_date or f.filed, f.filed, f.accession)):
         key = normalize_name(f.filer)
-        out.append(_row(f, last.get(key) if f.parsed else None))
+        row = _row(f, last.get(key) if f.parsed else None)
+        if row.event == "below5" and _handed_over(f, filings, list(related)):
+            row = HolderRow(f, row.previous, None, "转由关联机构申报")
+        out.append(row)
         if f.parsed and key:
             last[key] = f
     return out[::-1]
