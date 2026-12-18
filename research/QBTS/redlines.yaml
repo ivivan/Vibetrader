@@ -1,4 +1,4 @@
-# QBTS 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。
+# QBTS 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。2026-12-18 按 proposals/2026-12-18-redlines-proposal.md 加入两条观察项（外部文章提醒）。
 ticker: QBTS
 buy_reason: 量子计算期权：订单增长 6 倍、门模型系统开始销售；最近 AI 在密码破解上的进展，我认为会增加对量子计算的需求，也是利好。高风险小仓位。
 overheat:
@@ -37,3 +37,5 @@ watch:
 - Davidson 收购价格与完成时间（预计 2027 年第一季度）
 - CHIPS 法案资助的里程碑付款（最多 1 亿美元）
 - 季度现金消耗与增发
+- Davidson 并表后（预计 2027 年第一季度），公司是否单独披露量子业务收入；不披露时用合并收入减去 Davidson 的收入估算，并在核查说明里写明
+- 专业服务收入占比（第三季度 44%）与毛利率（第三季度 52.9%，一年前 71.4%）

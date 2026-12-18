@@ -1,0 +1,41 @@
+# QBTS 论文与红线。2026-12-17 由 Claude 根据首次估值起草，经本人批准后写入。2026-12-18 按 research/proposals/2026-12-18-redlines-sentiment-proposal.md 加入市场情绪检验。2026-12-18 按 proposals/2026-12-18-redlines-proposal.md 加入两条观察项（外部文章提醒）。
+ticker: QBTS
+buy_reason: 量子计算期权：订单增长 6 倍、门模型系统开始销售；最近 AI 在密码破解上的进展，我认为会增加对量子计算的需求，也是利好。高风险小仓位。
+overheat:
+- text: 股价高于牛市情景价值
+  check:
+    type: price_above_value
+    scenario: bull
+- text: RSI 超过 70 且高于 200 日均线 50% 以上
+  check:
+    type: hot_momentum
+    rsi: 70
+    above_ma200: 0.5
+- text: 股价达到分析师平均目标价，且做空占流通股 2% 以下（市场一致乐观）
+  check: {type: crowd_optimism, above_target: 0.0, max_short: 0.02}
+thesis_broken:
+- text: 一年内流通股数增加超过 20%
+  check:
+    type: share_growth
+    max: 0.2
+- text: 现金只够烧不到 1.5 年
+  check:
+    type: cash_runway
+    min_years: 1.5
+- text: 2027 年量子业务收入（不含 Davidson）低于 3,000 万美元
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 尚未发生：近 12 个月量子收入 1,320 万美元，前九个月订单 3,740 万
+- text: 门模型路线图明显延期：2027 年底前未交付第二台门模型系统
+  status:
+    state: ok
+    checked: '2026-12-17'
+    note: 首台 17 量子比特系统 12 月 16 日按计划完成并售出
+watch:
+- 季度订单与未履约订单（第三季度 3,830 万美元）
+- Davidson 收购价格与完成时间（预计 2027 年第一季度）
+- CHIPS 法案资助的里程碑付款（最多 1 亿美元）
+- 季度现金消耗与增发
+- Davidson 并表后（预计 2027 年第一季度），公司是否单独披露量子业务收入；不披露时用合并收入减去 Davidson 的收入估算，并在核查说明里写明
+- 专业服务收入占比（第三季度 44%）与毛利率（第三季度 52.9%，一年前 71.4%）
