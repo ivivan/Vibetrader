@@ -9,7 +9,7 @@ thesis_broken:
 - text: 铀长期价格跌破 80 美元/磅
   status: {state: ok, checked: 2026-12-17, note: "长期价格约 96–99 美元/磅（11 月），离 80 美元还有较大距离"}
 - text: 美国 AP1000 新建计划被取消或长期搁置
-  status: {state: ok, checked: 2026-12-17, note: "未取消：联邦与 Westinghouse 的 800 亿美元新建计划仍在推进，Santee Cooper 计划续建 V.C. Summer 两台机组；尚无确定的新合同"}
+  status: {state: ok, checked: 2026-12-18, note: "未取消：联邦与 Westinghouse 的 800 亿美元新建计划仍在推进，Santee Cooper 计划续建 V.C. Summer 两台机组；核管会 10 月 9 日发布 Fermi America 四台 AP1000 新机组许可申请的环境影响报告草案；AP1000 设计认证续期因一条重大反对意见在 12 月 4 日撤回快速程序、改走正常提案程序，是程序延后不是取消。尚无确定的新合同"}
   leads: [{source: federal_register, terms: [AP1000]}]
 - text: Cigar Lake 或 McArthur River 出现重大停产
   status: {state: ok, checked: 2026-12-17, note: "没有重大停产；第二季度后 Cigar Lake 曾短暂停产两周左右，McArthur River 的冻结工程延误仍未解决"}
