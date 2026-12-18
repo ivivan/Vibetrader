@@ -4,8 +4,10 @@ from pathlib import Path
 import pytest
 
 from vibetrader.redlines.params import (
+    LeadSearch,
     LineStatus,
     RedLinesError,
+    lead_searches,
     list_redline_tickers,
     load_redlines,
     redlines_path,
@@ -173,3 +175,51 @@ def test_stablecoin_supply_needs_a_coin(tmp_path):
     )
     with pytest.raises(RedLinesError, match="coin"):
         load_redlines(write(tmp_path, text))
+
+
+def test_written_line_with_leads(tmp_path):
+    text = (
+        "thesis_broken:\n"
+        "  - text: NRC 审批出现重大挫折\n"
+        "    status: {state: ok, checked: 2026-12-17, note: 无}\n"
+        "    leads:\n"
+        "      - {source: federal_register, terms: [Oklo, ' event contracts '], "
+        "agencies: [nuclear-regulatory-commission]}\n"
+        "  - text: 没有线索的文字红线\n"
+    )
+    f = load_redlines(write(tmp_path, text))
+    assert f.thesis_broken[0].leads == (
+        LeadSearch("federal_register", ("Oklo", "event contracts"), ("nuclear-regulatory-commission",)),
+    )
+    assert f.thesis_broken[1].leads == ()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        (
+            "  - text: x\n    check: {type: share_growth, max: 0.1}\n"
+            "    leads: [{source: federal_register, terms: [a]}]\n"
+        ),
+        "  - text: x\n    leads: [{source: courtlistener, terms: [a]}]\n",
+        "  - text: x\n    leads: [{source: federal_register}]\n",
+        "  - text: x\n    leads: [{source: federal_register, terms: []}]\n",
+        "  - text: x\n    leads: [{source: federal_register, terms: ['  ']}]\n",
+        "  - text: x\n    leads: {source: federal_register, terms: [a]}\n",
+        "  - text: x\n    leads: [{source: federal_register, terms: [a], agency: [x]}]\n",
+    ],
+)
+def test_leads_errors(tmp_path, body):
+    with pytest.raises(RedLinesError, match="leads"):
+        load_redlines(write(tmp_path, "thesis_broken:\n" + body))
+
+
+def test_lead_searches_lists_every_file(tmp_path):
+    lead = "    leads: [{source: federal_register, terms: [a]}]\n"
+    write(tmp_path, "thesis_broken:\n  - text: NRC 挫折\n" + lead, "OKLO")
+    write(tmp_path, "thesis_broken:\n  - text: 预测市场被禁\n" + lead + "  - text: 无线索\n", "HOOD")
+    write(tmp_path, "thesis_broken: [unclosed", "BAD")
+    found = lead_searches(tmp_path)
+    assert [(t, txt) for t, txt, _ in found] == [("HOOD", "预测市场被禁"), ("OKLO", "NRC 挫折")]
+    assert found[0][2] == LeadSearch("federal_register", ("a",))
+    assert lead_searches(None) == []

@@ -25,6 +25,9 @@ CHECK_TYPES: dict[str, dict[str, tuple[object, object]]] = {
     "stablecoin_supply": {"coin": ("text", REQUIRED), "min": (float, REQUIRED), "days": (int, 90)},
 }
 STATES = ("ok", "near", "hit")
+LEAD_SOURCES = (
+    "federal_register",
+)  # design: docs/superpowers/specs/2026-12-18-federal-register-leads-design.md
 SECTIONS = {"overheat": "过热", "thesis_broken": "论文破裂"}
 MAX_GROWTH_QUARTERS = 6  # facts.HISTORY_QUARTERS (10) covers 6 quarters plus their year-earlier matches
 MAX_INSIDER_DAYS = 90  # Form 4s are downloaded for the last 90 days only (update.INSIDER_LOOKBACK_DAYS)
@@ -42,11 +45,21 @@ class LineStatus:
 
 
 @dataclass(frozen=True)
+class LeadSearch:
+    """Where to look for news that could change a written line (any one term matches)."""
+
+    source: str
+    terms: tuple[str, ...]
+    agencies: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class RedLine:
     text: str
     check_type: str | None  # None: a written line, checked by Claude
     fields: dict[str, float | int | str] = field(default_factory=dict)
     status: LineStatus | None = None  # written lines only; None = not checked yet
+    leads: tuple[LeadSearch, ...] = ()  # written lines only
 
 
 @dataclass(frozen=True)
@@ -81,6 +94,19 @@ def redline_coins(research_dir: Path | None) -> list[str]:
             if line.check_type == "stablecoin_supply":
                 coins.add(line.fields["coin"])
     return sorted(coins)
+
+
+def lead_searches(research_dir: Path | None) -> list[tuple[str, str, LeadSearch]]:
+    """(ticker, line text, search) for every `leads` search in any readable red-lines file, by ticker then file order."""
+    out = []
+    for tk in list_redline_tickers(research_dir):
+        try:
+            rf = load_redlines(redlines_path(Path(research_dir), tk))
+        except RedLinesError:
+            continue  # the stock's tab shows the error
+        for line in [*rf.overheat, *rf.thesis_broken]:
+            out += [(tk, line.text, s) for s in line.leads]
+    return out
 
 
 class _Reader:
@@ -159,6 +185,39 @@ class _Reader:
             raise self.fail(f"{where}.checked", "缺少")
         return LineStatus(state, self.day(raw["checked"], f"{where}.checked"), str(raw.get("note") or ""))  # type: ignore[arg-type]
 
+    def words(self, raw: object, where: str, required: bool) -> tuple[str, ...]:
+        if raw is None and not required:
+            return ()
+        if raw is None:
+            raise self.fail(where, "缺少")
+        if not isinstance(raw, list):
+            raise self.fail(where, "应写成列表")
+        words = tuple(str(x).strip() for x in raw)
+        if (required and not words) or any(not w for w in words):
+            raise self.fail(where, "不能为空")
+        return words
+
+    def leads(self, raw: object, where: str) -> tuple[LeadSearch, ...]:
+        if raw is None:
+            return ()
+        if not isinstance(raw, list):
+            raise self.fail(where, "应写成列表")
+        out = []
+        for i, item in enumerate(raw):
+            at = f"{where}第 {i + 1} 项"
+            if not isinstance(item, dict):
+                raise self.fail(at, "应写成带 source 和 terms 的映射")
+            extra = set(item) - {"source", "terms", "agencies"}
+            if extra:
+                raise self.fail(f"{at}.{min(extra)}", "没有这个字段（只能写 source、terms、agencies）")
+            source = str(item.get("source", ""))
+            if source not in LEAD_SOURCES:
+                raise self.fail(f"{at}.source", f"必须是以下之一：{'、'.join(LEAD_SOURCES)}")
+            terms = self.words(item.get("terms"), f"{at}.terms", required=True)
+            agencies = self.words(item.get("agencies"), f"{at}.agencies", required=False)
+            out.append(LeadSearch(source, terms, agencies))
+        return tuple(out)
+
     def lines(self, raw: object, key: str) -> list[RedLine]:
         label = SECTIONS[key]
         if raw is None:
@@ -175,13 +234,16 @@ class _Reader:
                 raise self.fail(at, "缺少文字（text）")
             if item.get("check") is not None and item.get("status") is not None:
                 raise self.fail(at, "同时有 check 和 status；自动检验不写 status")
+            if item.get("check") is not None and item.get("leads") is not None:
+                raise self.fail(at, "自动检验不写 leads；线索只用于文字红线")
             if item.get("check") is not None:
                 kind, fields = self.check(item["check"], f"{at}的 check")
                 out.append(RedLine(text, kind, fields))
             else:
                 raw_status = item.get("status")
                 status = self.status(raw_status, f"{at}的 status") if raw_status is not None else None
-                out.append(RedLine(text, None, {}, status))
+                leads = self.leads(item.get("leads"), f"{at}的 leads")
+                out.append(RedLine(text, None, {}, status, leads))
         return out
 
     def strings(self, raw: object, where: str) -> list[str]:
