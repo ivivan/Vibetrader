@@ -356,3 +356,17 @@ def test_record_account_snapshot_skips_empty_book(store, tmp_path):
     store.upsert_prices("SPY", _bars(110.0))
     assert record_account_snapshot(store, _book(tmp_path, "")) is None
     assert store.account_snapshots().empty
+
+
+def test_main_delegates_to_service(monkeypatch, capsys):
+    from vibetrader import update
+    from vibetrader.services import Service
+    from vibetrader.update import UpdateReport, UpdateResult
+
+    results = [UpdateResult("AAPL", True, 3, "3 new bars"), UpdateResult("TEM", False, 0, "no data")]
+    monkeypatch.setattr(Service, "run_update", lambda self: UpdateReport(results))
+    with pytest.raises(SystemExit) as e:
+        update.main()
+    assert e.value.code == 1
+    out = capsys.readouterr().out
+    assert "OK   AAPL" in out and "FAIL TEM" in out

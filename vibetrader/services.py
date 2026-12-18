@@ -12,6 +12,7 @@ from typing import Literal
 import pandas as pd
 
 from vibetrader.analysis import snapshot, technicals
+from vibetrader.analysis.focus import FocusEntry, compare, data_line, data_problems
 from vibetrader.analysis.focus import status_kind as _status_kind
 from vibetrader.analysis.indicators import indicators
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
@@ -42,6 +43,7 @@ from vibetrader.market.facts import facts_by_item
 from vibetrader.market.fedreg import LeadsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
+from vibetrader.models import LineState, StockState
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, new_lead_count, summary
 from vibetrader.redlines.params import (
@@ -220,6 +222,18 @@ class RedLinesView:
     thesis_broken: list[LineResult]
     watch: list[str]
     error: str | None = None  # the file is unusable: why, and no lines
+
+
+@dataclass
+class FocusView:
+    """今天要看的 on 总览: changes since the previous update, most urgent first."""
+
+    day: date | None  # live market day
+    baseline: date | None  # the snapshot compared with; None on the first run
+    entries: list[FocusEntry]
+    data: str | None  # one line about failed fetches of the latest update
+    unchanged: int  # live stocks without an entry
+    message: str | None  # first run / quiet day sentence
 
 
 class Service:
@@ -512,6 +526,7 @@ class Service:
         searches = lead_searches(self.settings.research_dir)
         leads = run_leads_update(finder, self.store, searches, today, datetime.now())
         record_account_snapshot(self.store, self._raw_book())
+        self._save_focus_snapshot()
         return UpdateReport(
             report.results
             + events.results
@@ -614,11 +629,16 @@ class Service:
 
     def overview(self) -> Overview:
         """Open positions by weight and the other stocks the app knows, with their valuation at a glance."""
+        return self._overview_full()[0]
+
+    def _overview_full(self) -> tuple[Overview, dict[str, RedLinesView | None]]:
+        """The overview plus each red-lined stock's checked lines (for the focus list)."""
         day = self.latest_day()
         if day is None:
-            return Overview(
+            empty_ov = Overview(
                 None, None, pd.DataFrame(columns=OVERVIEW_COLUMNS), pd.DataFrame(columns=WATCH_COLUMNS), []
             )
+            return empty_ov, {}
         book = self._book()
         prices = self.store.get_prices()
         account = account_value(book, prices, day) if book.holdings or book.cash else None
@@ -696,7 +716,70 @@ class Service:
             columns=["ticker", "day_change_pct", "move", "close", *empty, *no_lines, "quality", "review"],
         )
         watch = watch.merge(self.next_earnings(list(watch["ticker"])), on="ticker", how="left")
-        return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes)
+        return Overview(day, account, holdings[OVERVIEW_COLUMNS], watch[WATCH_COLUMNS], notes), views
+
+    # --- focus list -----------------------------------------------------------------------------------------
+    @staticmethod
+    def _stock_states(ov: Overview, views: dict[str, RedLinesView | None]) -> list[StockState]:
+        """One StockState per 总览 row (held, then watched), from the cells the overview already computed."""
+
+        def num(v) -> float | None:
+            return None if v is None or pd.isna(v) else float(v)
+
+        def lines(tk: str) -> tuple[LineState, ...] | None:
+            v = views.get(tk)
+            if v is None:
+                return ()
+            if v.error:
+                return None
+            return tuple(
+                LineState(group, r.text, r.state, r.review_due, r.new_leads)
+                for group, rs in (("overheat", v.overheat), ("thesis_broken", v.thesis_broken))
+                for r in rs
+            )
+
+        out = []
+        for frame, held in ((ov.holdings, True), (ov.watch, False)):
+            for r in frame.itertuples():
+                band = r.band if isinstance(r.band, str) else None
+                out.append(
+                    StockState(
+                        r.ticker, held, num(r.close), band, num(r.weighted), r.review, r.move, lines(r.ticker)
+                    )
+                )
+        return out
+
+    def _save_focus_snapshot(self) -> None:
+        ov, views = self._overview_full()
+        if ov.day is not None:
+            self.store.save_focus_snapshot(ov.day, self._stock_states(ov, views))
+
+    def focus(self) -> FocusView:
+        """今天要看的: what changed since the previous market day's snapshot, plus earnings soon and failed fetches."""
+        ov, views = self._overview_full()
+        if ov.day is None:
+            return FocusView(None, None, [], None, 0, None)
+        live = self._stock_states(ov, views)
+        before = self.store.focus_snapshot_before(ov.day)
+        baseline, rows = before if before else (None, None)
+        ne = self.next_earnings([s.ticker for s in live])
+        earnings = {
+            r.ticker: (int(r.days_to_earnings), r.earnings_timing)
+            for r in ne.itertuples()
+            if r.days_to_earnings is not None and not pd.isna(r.days_to_earnings)
+        }
+        entries = compare(live, rows, earnings, NO_MOVE)
+        tracked = {*self._held(), *self._tracked(), *BENCHMARKS, *MARKET_SERIES, *self.redline_coins()}
+        data = data_line(data_problems(self.data_status(), tracked))
+        with_entry = {e.ticker for e in entries}
+        unchanged = sum(s.ticker not in with_entry for s in live)
+        if baseline is None:
+            message = "还没有上一次更新的记录，从下次更新开始比较变化。"
+        elif not entries and data is None:
+            message = f"与 {baseline} 相比没有变化。"
+        else:
+            message = None
+        return FocusView(ov.day, baseline, entries, data, unchanged, message)
 
     # --- red lines --------------------------------------------------------------------------------------------
     def redline_tickers(self) -> list[str]:
