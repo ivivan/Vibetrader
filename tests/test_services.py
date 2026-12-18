@@ -1257,3 +1257,29 @@ def test_fake_price_provider_never_fetches_institutions(tmp_path, monkeypatch):
     assert svc.redline_tickers() == ["NVDA"]
     svc.run_update()
     assert not any(t.endswith(" institutions") for t in svc.data_status()["ticker"])
+
+
+def test_service_holders_view(tmp_path):
+    from vibetrader.models import HolderFiling, InstitutionSnapshot
+
+    svc = make_research(tmp_path)
+    redlines(svc, "NVDA")
+    now = datetime(2026, 12, 18, 18)
+    svc.store.save_holder_filing(
+        HolderFiling(
+            "NVDA", "a", "SCHEDULE 13G", date(2026, 5, 1), date(2026, 3, 31), "FMR LLC", 1e8, 6.0, True
+        ),
+        now,
+    )
+    svc.store.save_holder_filing(
+        HolderFiling(
+            "NVDA", "b", "SCHEDULE 13G/A", date(2026, 11, 1), date(2026, 9, 30), "FMR LLC", 5e7, 3.0, True
+        ),
+        now,
+    )
+    svc.store.save_institutions(InstitutionSnapshot("NVDA", date(2026, 12, 18), 0.66, 1500))
+    v = svc.holders("NVDA")
+    assert v.ticker == "NVDA" and [r.filing.accession for r in v.rows] == ["b", "a"]
+    assert v.rows[0].event == "below5" and v.institutions.inst_count == 1500
+    assert [a.accession for a in svc.holder_alerts("NVDA")] == ["b"]
+    assert svc.holders("AMZN").rows == [] and svc.holders("AMZN").institutions is None

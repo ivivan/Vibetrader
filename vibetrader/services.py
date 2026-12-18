@@ -15,6 +15,7 @@ from vibetrader.analysis import snapshot, technicals
 from vibetrader.analysis.calls import find_calls, open_call_tickers, outcomes, summarize
 from vibetrader.analysis.focus import FocusEntry, compare, data_line, data_problems
 from vibetrader.analysis.focus import status_kind as _status_kind
+from vibetrader.analysis.holders import holder_alerts, holder_rows
 from vibetrader.analysis.indicators import indicators
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
 from vibetrader.analysis.moves import Cause, DayMove, day_move, describe, move_causes, short_label
@@ -45,7 +46,7 @@ from vibetrader.market.fedreg import LeadsProvider
 from vibetrader.market.holders import InstitutionsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
-from vibetrader.models import LineState, StockState
+from vibetrader.models import HolderAlert, HoldersView, LineState, StockState
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, new_lead_count, summary
 from vibetrader.redlines.params import (
@@ -857,6 +858,15 @@ class Service:
         return CallReview(
             summarize(out, ("review",)), red, details.reset_index(drop=True), min(snaps["date"]), None
         )
+
+    # --- holders ---------------------------------------------------------------------------------------------
+    def holders(self, ticker: str) -> HoldersView:
+        """13D/13G holders above 5% (newest first, each compared with its previous filing) and Yahoo's latest snapshot."""
+        tk = ticker.upper()
+        return HoldersView(tk, holder_rows(self.store.holder_filings(tk)), self.store.latest_institutions(tk))
+
+    def holder_alerts(self, ticker: str) -> tuple[HolderAlert, ...]:
+        return holder_alerts(holder_rows(self.store.holder_filings(ticker.upper())))
 
     # --- red lines --------------------------------------------------------------------------------------------
     def redline_tickers(self) -> list[str]:

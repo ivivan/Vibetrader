@@ -119,6 +119,31 @@ class InstitutionSnapshot:
 
 
 @dataclass(frozen=True)
+class HolderRow:
+    """One 13D/13G with its comparison to the same holder's previous filing (for the 机构持仓 tab)."""
+
+    filing: HolderFiling
+    previous: float | None  # the same holder's previous percent; None: first in the record or unknown
+    event: str | None  # "below5" | "activist" | "cut" | None
+    change: str  # Chinese cell, e.g. "降到 5% 以下", "9.1% → 7.6%", "首次申报", "无法读取"
+
+
+@dataclass(frozen=True)
+class HolderAlert:
+    """A big-holder event for 今天要看的; `accession` tells whether it is new since the previous update."""
+
+    accession: str
+    text: str
+
+
+@dataclass(frozen=True)
+class HoldersView:
+    ticker: str
+    rows: list[HolderRow]  # newest first
+    institutions: InstitutionSnapshot | None
+
+
+@dataclass(frozen=True)
 class InsiderTrade:
     """One non-derivative transaction from an SEC Form 4."""
 

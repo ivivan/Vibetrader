@@ -4,6 +4,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from vibetrader.analysis.holders import holder_alerts, holder_rows
 from vibetrader.market.events import FakeEvents
 from vibetrader.market.holders import (
     FakeInstitutions,
@@ -218,3 +219,83 @@ def test_institutions_failure_is_logged(store):
     )
     assert not report.results[0].ok
     assert run_institutions_update(None, store, ["HOOD"], date(2026, 12, 18), NOW).results == []
+
+
+# --- event rules ------------------------------------------------------------------------------------------------
+
+
+def hf(acc, ev, pct, form="SCHEDULE 13G/A", filer="FMR LLC", parsed=True):
+    return HolderFiling("NOK", acc, form, ev, ev, filer, None, pct, parsed)
+
+
+def newest(filings):
+    return holder_rows(filings)[0]
+
+
+def test_below_five_on_amendment():
+    r = newest([hf("a", date(2026, 6, 30), 6.1, "SCHEDULE 13G"), hf("b", date(2026, 9, 30), 3.8)])
+    assert (r.event, r.change, r.previous) == (
+        "below5",
+        "降到 5% 以下",
+        6.1,
+    )  # one event, though it is also a big cut
+    [a] = holder_alerts(
+        holder_rows([hf("a", date(2026, 6, 30), 6.1, "SCHEDULE 13G"), hf("b", date(2026, 9, 30), 3.8)])
+    )
+    assert a.accession == "b"
+    assert a.text == "机构减持：FMR LLC 降到 3.8%（5% 以下，事件日 2026-09-30）"
+
+
+def test_below_five_needs_an_amendment():
+    r = newest([hf("a", date(2026, 9, 30), 4.9, "SCHEDULE 13G")])
+    assert r.event is None and r.change == "首次申报"
+
+
+def test_large_cut():
+    rows = holder_rows(
+        [hf("a", date(2026, 3, 31), 9.1, filer="Vanguard"), hf("b", date(2026, 9, 30), 7.6, filer="Vanguard")]
+    )
+    assert (rows[0].event, rows[0].change) == ("cut", "9.1% → 7.6%")
+    assert holder_alerts(rows)[0].text == "机构减持：Vanguard 9.1% → 7.6%"
+    assert [r.filing.accession for r in rows] == ["b", "a"]  # newest first
+
+
+def test_small_cut_is_not_an_event():
+    r = newest([hf("a", date(2026, 3, 31), 9.1), hf("b", date(2026, 9, 30), 8.2)])
+    assert r.event is None and r.change == "9.1% → 8.2%"
+
+
+def test_new_13d_is_activist():
+    r = newest([hf("a", date(2026, 9, 30), 6.2, "SCHEDULE 13D", filer="Elliott")])
+    assert (r.event, r.change) == ("activist", "激进投资者（13D）")
+    assert holder_alerts([r])[0].text == "激进投资者：Elliott 持股 6.2%（13D）"
+
+
+def test_13g_to_13d_is_activist():
+    r = newest([hf("a", date(2026, 3, 31), 5.5, "SC 13G"), hf("b", date(2026, 9, 30), 5.6, "SCHEDULE 13D/A")])
+    assert r.event == "activist"
+
+
+def test_13d_amendment_alone_is_not_activist():
+    r = newest(
+        [
+            hf("a", date(2026, 3, 31), 15.9, "SCHEDULE 13D/A", filer="Access"),
+            hf("b", date(2026, 9, 30), 15.8, "SCHEDULE 13D/A", filer="Access"),
+        ]
+    )
+    assert r.event is None
+
+
+def test_same_holder_by_normalized_name():
+    r = newest(
+        [hf("a", date(2026, 3, 31), 9.1, filer="FMR LLC"), hf("b", date(2026, 9, 30), 7.0, filer="FMR, LLC.")]
+    )
+    assert r.previous == 9.1 and r.event == "cut"
+
+
+def test_none_percent_never_fires():
+    rows = holder_rows([hf("a", date(2026, 3, 31), 9.1), hf("b", date(2026, 9, 30), None)])
+    assert rows[0].event is None and rows[0].change == "—"
+    unread = holder_rows([hf("c", date(2026, 9, 30), None, filer="", parsed=False)])
+    assert unread[0].event is None and unread[0].change == "无法读取"
+    assert holder_alerts(rows + unread) == ()
