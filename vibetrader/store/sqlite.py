@@ -15,6 +15,7 @@ from vibetrader.models import (
     EarningsEvent,
     Fact,
     Filing,
+    HolderAlert,
     HolderFiling,
     InsiderTrade,
     InstitutionHolder,
@@ -59,7 +60,7 @@ CREATE TABLE IF NOT EXISTS institution_holders(ticker TEXT, date TEXT, rank INTE
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 CREATE TABLE IF NOT EXISTS focus_snapshots(date TEXT, ticker TEXT, held INTEGER, close REAL, band TEXT,
-    weighted REAL, review TEXT, move TEXT, lines TEXT, PRIMARY KEY(date, ticker));
+    weighted REAL, review TEXT, move TEXT, lines TEXT, holder_alerts TEXT, PRIMARY KEY(date, ticker));
 """
 
 
@@ -87,6 +88,10 @@ class PriceStore:
                     "INSERT OR IGNORE INTO insider_parsed SELECT accession, ticker, at FROM insider_parsed_old"
                 )
                 c.execute("DROP TABLE insider_parsed_old")
+            # Upgrade: focus snapshots gained the big-holder alerts known that day (NULL = before 机构持仓).
+            have = {r[1] for r in c.execute("PRAGMA table_info(focus_snapshots)")}
+            if "holder_alerts" not in have:
+                c.execute("ALTER TABLE focus_snapshots ADD COLUMN holder_alerts TEXT")
             # Upgrade: sentiment rows gained next year's average EPS estimate (today, 30 days ago).
             have = {r[1] for r in c.execute("PRAGMA table_info(sentiment)")}
             for col in ("eps_now", "eps_30d"):
@@ -193,10 +198,15 @@ class PriceStore:
                 ensure_ascii=False,
             )
 
+        def alerts(xs) -> str | None:
+            if xs is None:
+                return None
+            return json.dumps([{"accession": a.accession, "text": a.text} for a in xs], ensure_ascii=False)
+
         with self._conn() as c:
             c.execute("DELETE FROM focus_snapshots WHERE date = ?", (day.isoformat(),))
             c.executemany(
-                "INSERT INTO focus_snapshots VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO focus_snapshots VALUES (?,?,?,?,?,?,?,?,?,?)",
                 [
                     (
                         day.isoformat(),
@@ -208,6 +218,7 @@ class PriceStore:
                         r.review,
                         r.move,
                         lines(r.lines),
+                        alerts(r.holder_alerts),
                     )
                     for r in rows
                 ],
@@ -222,7 +233,7 @@ class PriceStore:
             if d is None:
                 return None
             rows = c.execute(
-                "SELECT ticker, held, close, band, weighted, review, move, lines FROM focus_snapshots"
+                "SELECT ticker, held, close, band, weighted, review, move, lines, holder_alerts FROM focus_snapshots"
                 " WHERE date = ? ORDER BY ticker",
                 (d,),
             ).fetchall()
@@ -232,8 +243,12 @@ class PriceStore:
                 return None
             return tuple(LineState(**x) for x in json.loads(text))
 
+        def alerts(text: str | None) -> tuple[HolderAlert, ...] | None:
+            return None if text is None else tuple(HolderAlert(**x) for x in json.loads(text))
+
         return date.fromisoformat(d), [
-            StockState(t, bool(h), cl, b, w, rv, mv, lines(ls)) for t, h, cl, b, w, rv, mv, ls in rows
+            StockState(t, bool(h), cl, b, w, rv, mv, lines(ls), alerts(ha))
+            for t, h, cl, b, w, rv, mv, ls, ha in rows
         ]
 
     def focus_snapshots(self) -> pd.DataFrame:

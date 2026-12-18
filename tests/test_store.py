@@ -217,3 +217,34 @@ def test_focus_snapshot_nan_as_none(tmp_path):
     )
     _, [row] = s.focus_snapshot_before(date(2026, 12, 18))
     assert row.close is None and row.weighted is None
+
+
+def test_focus_snapshot_keeps_holder_alerts(tmp_path):
+    from vibetrader.models import HolderAlert
+
+    s = PriceStore(tmp_path / "m.db")
+    alert = HolderAlert("acc-1", "机构减持：FMR LLC 降到 3.8%（5% 以下）")
+    rows = [
+        StockState("A", True, 10.0, "基准区间", 12.0, "继续持有", "—", (), (alert,)),
+        StockState("B", True, 10.0, "基准区间", 12.0, "继续持有", "—", (), ()),
+        StockState("C", True, 10.0, "基准区间", 12.0, "继续持有", "—", ()),  # None: not known
+    ]
+    s.save_focus_snapshot(date(2026, 12, 17), rows)
+    assert s.focus_snapshot_before(date(2026, 12, 18)) == (date(2026, 12, 17), rows)
+
+
+def test_old_focus_snapshot_table_gains_holder_alerts_column(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "m.db"
+    with sqlite3.connect(db) as c:
+        c.execute(
+            "CREATE TABLE focus_snapshots(date TEXT, ticker TEXT, held INTEGER, close REAL, band TEXT,"
+            " weighted REAL, review TEXT, move TEXT, lines TEXT, PRIMARY KEY(date, ticker))"
+        )
+        c.execute(
+            "INSERT INTO focus_snapshots VALUES ('2026-12-17','A',1,10.0,'基准区间',12.0,'继续持有','—','[]')"
+        )
+    s = PriceStore(db)
+    [row] = s.focus_snapshot_before(date(2026, 12, 18))[1]
+    assert row.holder_alerts is None

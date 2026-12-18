@@ -236,3 +236,4 @@ class StockState:
     review: str
     move: str
     lines: tuple[LineState, ...] | None  # () no red-lines file, None unusable file
+    holder_alerts: tuple[HolderAlert, ...] | None = None  # None: saved before 机构持仓 existed (or not known)

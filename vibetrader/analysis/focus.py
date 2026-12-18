@@ -116,6 +116,9 @@ def _changes(now: StockState, b: StockState | None, no_move: str) -> list[FocusI
         out.append(FocusItem(7, "红线文件已删除"))
     else:
         out += _line_items(b.lines or (), now.lines)
+    if b.holder_alerts is not None:  # None: the previous update predates 机构持仓, so nothing counts as new
+        known = {a.accession for a in b.holder_alerts}
+        out += [FocusItem(5, a.text) for a in now.holder_alerts or () if a.accession not in known]
     if now.held != b.held:
         out.append(FocusItem(7, "新买入" if now.held else "已不再持有"))
     elif now.review != b.review:

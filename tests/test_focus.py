@@ -1,7 +1,10 @@
+from dataclasses import replace
+
 import pandas as pd
 import pytest
 
 from vibetrader.analysis.focus import LineState, StockState, compare, data_line, data_problems, status_kind
+from vibetrader.models import HolderAlert
 
 
 def S(ticker, held=True, band="基准区间", review="继续持有", move="—", lines=(), close=10.0, weighted=12.0):
@@ -170,3 +173,33 @@ def test_status_kind_moved():
     assert status_kind("SEC filings") == "setup"
     assert status_kind("RKLB filings") == "filings"
     assert status_kind("RKLB") == "prices"
+
+
+# --- big-holder alerts ------------------------------------------------------------------------------------------
+
+EXIT = HolderAlert("acc-1", "机构减持：FMR LLC 降到 3.8%（5% 以下，事件日 2026-09-30）")
+
+
+def test_new_holder_alert_is_listed():
+    out = compare([replace(S("NOK"), holder_alerts=(EXIT,))], [replace(S("NOK"), holder_alerts=())], {})
+    assert [(e.ticker, texts(e)) for e in out] == [("NOK", [EXIT.text])]
+
+
+def test_holder_alert_comes_after_review_due_and_before_moves():
+    due = (LineState("thesis_broken", "X", "ok", True),)
+    before = replace(S("NOK", lines=(LineState("thesis_broken", "X", "ok"),)), holder_alerts=())
+    now = replace(S("NOK", lines=due, move="个股 -5.0%"), holder_alerts=(EXIT,))
+    assert texts(compare([now], [before], {})[0]) == ["待复核：「X」", EXIT.text, "异动 个股 -5.0%"]
+
+
+def test_known_holder_alert_is_not_repeated():
+    assert (
+        compare([replace(S("NOK"), holder_alerts=(EXIT,))], [replace(S("NOK"), holder_alerts=(EXIT,))], {})
+        == []
+    )
+
+
+def test_no_holder_items_when_baseline_predates_feature():
+    assert (
+        compare([replace(S("NOK"), holder_alerts=(EXIT,))], [S("NOK")], {}) == []
+    )  # baseline holder_alerts None

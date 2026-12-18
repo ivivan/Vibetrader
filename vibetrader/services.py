@@ -746,7 +746,9 @@ class Service:
 
     # --- focus list -----------------------------------------------------------------------------------------
     @staticmethod
-    def _stock_states(ov: Overview, views: dict[str, RedLinesView | None]) -> list[StockState]:
+    def _stock_states(
+        ov: Overview, views: dict[str, RedLinesView | None], alerts: dict[str, tuple[HolderAlert, ...]]
+    ) -> list[StockState]:
         """One StockState per 总览 row (held, then watched), from the cells the overview already computed."""
 
         def num(v) -> float | None:
@@ -770,7 +772,15 @@ class Service:
                 band = r.band if isinstance(r.band, str) else None
                 out.append(
                     StockState(
-                        r.ticker, held, num(r.close), band, num(r.weighted), r.review, r.move, lines(r.ticker)
+                        r.ticker,
+                        held,
+                        num(r.close),
+                        band,
+                        num(r.weighted),
+                        r.review,
+                        r.move,
+                        lines(r.ticker),
+                        alerts.get(r.ticker, ()),
                     )
                 )
         return out
@@ -781,7 +791,7 @@ class Service:
             ov, views = self._overview_full()
             if ov.day is None:
                 return []
-            rows = self._stock_states(ov, views)
+            rows = self._stock_states(ov, views, self._all_holder_alerts())
             self.store.save_focus_snapshot(ov.day, rows)
         except Exception as e:  # noqa: BLE001 - any engine or check error
             return [UpdateResult("focus snapshot", False, 0, f"{type(e).__name__}: {e}")]
@@ -799,7 +809,7 @@ class Service:
     def _focus(self, ov: Overview, views: dict[str, RedLinesView | None]) -> FocusView:
         if ov.day is None:
             return FocusView(None, None, [], None, 0, None)
-        live = self._stock_states(ov, views)
+        live = self._stock_states(ov, views, self._all_holder_alerts())
         before = self.store.focus_snapshot_before(ov.day)
         baseline, rows = before if before else (None, None)
         ne = self.next_earnings([s.ticker for s in live])
@@ -864,6 +874,9 @@ class Service:
         """13D/13G holders above 5% (newest first, each compared with its previous filing) and Yahoo's latest snapshot."""
         tk = ticker.upper()
         return HoldersView(tk, holder_rows(self.store.holder_filings(tk)), self.store.latest_institutions(tk))
+
+    def _all_holder_alerts(self) -> dict[str, tuple[HolderAlert, ...]]:
+        return {t: self.holder_alerts(t) for t in self.redline_tickers()}
 
     def holder_alerts(self, ticker: str) -> tuple[HolderAlert, ...]:
         return holder_alerts(holder_rows(self.store.holder_filings(ticker.upper())))
