@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from vibetrader.models import LineState, StockState
+
 FOCUS_EARNINGS_DAYS = 7
 TIMING_ZH = {"before open": "盘前", "after close": "盘后"}
 GROUP_ZH = {"overheat": "过热", "thesis_broken": "论文"}
@@ -24,29 +26,6 @@ KIND_ZH = {
     "leads": "线索",
 }
 STANDING = 8  # earnings: shown while it applies, not a change
-
-
-@dataclass(frozen=True)
-class LineState:
-    group: str  # "overheat" | "thesis_broken"
-    text: str
-    state: str  # "ok" | "near" | "hit" | "unknown"
-    review_due: bool = False
-    new_leads: int = 0
-
-
-@dataclass(frozen=True)
-class StockState:
-    """What the app said about one stock on one market day (one row of focus_snapshots)."""
-
-    ticker: str
-    held: bool
-    close: float | None
-    band: str | None
-    weighted: float | None
-    review: str
-    move: str
-    lines: tuple[LineState, ...] | None  # () no red-lines file, None unusable file
 
 
 @dataclass(frozen=True)

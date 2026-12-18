@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -9,7 +11,17 @@ from pathlib import Path
 
 import pandas as pd
 
-from vibetrader.models import EarningsEvent, Fact, Filing, InsiderTrade, LeadDoc, Sentiment, Split
+from vibetrader.models import (
+    EarningsEvent,
+    Fact,
+    Filing,
+    InsiderTrade,
+    LeadDoc,
+    LineState,
+    Sentiment,
+    Split,
+    StockState,
+)
 
 EARNINGS_COLUMNS = ["ticker", "when", "eps_estimate", "eps_reported", "surprise_pct"]
 INSIDER_COLUMNS = [f for f in InsiderTrade.__dataclass_fields__]
@@ -37,6 +49,8 @@ CREATE TABLE IF NOT EXISTS leads(ticker TEXT, line TEXT, number TEXT, date TEXT,
     title TEXT, abstract TEXT, url TEXT, found TEXT, PRIMARY KEY(ticker, line, number));
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
+CREATE TABLE IF NOT EXISTS focus_snapshots(date TEXT, ticker TEXT, held INTEGER, close REAL, band TEXT,
+    weighted REAL, review TEXT, move TEXT, lines TEXT, PRIMARY KEY(date, ticker));
 """
 
 
@@ -146,6 +160,79 @@ class PriceStore:
                 "INSERT OR REPLACE INTO account_snapshots VALUES (?,?,?,?)",
                 (day.isoformat(), total, cash, invested),
             )
+
+    def save_focus_snapshot(self, day: date, rows: list[StockState]) -> None:
+        """What the app said about every stock on a market day; a later save that day replaces the whole day."""
+
+        def num(v: float | None) -> float | None:
+            return None if v is None or (isinstance(v, float) and math.isnan(v)) else float(v)
+
+        def lines(ls: tuple[LineState, ...] | None) -> str | None:
+            if ls is None:
+                return None
+            return json.dumps(
+                [
+                    {
+                        "group": x.group,
+                        "text": x.text,
+                        "state": x.state,
+                        "review_due": x.review_due,
+                        "new_leads": x.new_leads,
+                    }
+                    for x in ls
+                ],
+                ensure_ascii=False,
+            )
+
+        with self._conn() as c:
+            c.execute("DELETE FROM focus_snapshots WHERE date = ?", (day.isoformat(),))
+            c.executemany(
+                "INSERT INTO focus_snapshots VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        day.isoformat(),
+                        r.ticker,
+                        int(r.held),
+                        num(r.close),
+                        r.band,
+                        num(r.weighted),
+                        r.review,
+                        r.move,
+                        lines(r.lines),
+                    )
+                    for r in rows
+                ],
+            )
+
+    def focus_snapshot_before(self, day: date) -> tuple[date, list[StockState]] | None:
+        """The newest saved day strictly before `day`, with its rows by ticker; None when there is none."""
+        with self._conn() as c:
+            (d,) = c.execute(
+                "SELECT MAX(date) FROM focus_snapshots WHERE date < ?", (day.isoformat(),)
+            ).fetchone()
+            if d is None:
+                return None
+            rows = c.execute(
+                "SELECT ticker, held, close, band, weighted, review, move, lines FROM focus_snapshots"
+                " WHERE date = ? ORDER BY ticker",
+                (d,),
+            ).fetchall()
+
+        def lines(text: str | None) -> tuple[LineState, ...] | None:
+            if text is None:
+                return None
+            return tuple(LineState(**x) for x in json.loads(text))
+
+        return date.fromisoformat(d), [
+            StockState(t, bool(h), cl, b, w, rv, mv, lines(ls)) for t, h, cl, b, w, rv, mv, ls in rows
+        ]
+
+    def focus_snapshots(self) -> pd.DataFrame:
+        """Every saved row (for strategy review B); `lines` stays JSON text."""
+        with self._conn() as c:
+            df = pd.read_sql_query("SELECT * FROM focus_snapshots ORDER BY date, ticker", c)
+        df["date"] = [date.fromisoformat(d) for d in df["date"]]
+        return df
 
     def account_snapshots(self) -> pd.DataFrame:
         with self._conn() as c:
