@@ -12,6 +12,7 @@ from typing import Literal
 import pandas as pd
 
 from vibetrader.analysis import snapshot, technicals
+from vibetrader.analysis.calls import find_calls, open_call_tickers, outcomes, summarize
 from vibetrader.analysis.focus import FocusEntry, compare, data_line, data_problems
 from vibetrader.analysis.focus import status_kind as _status_kind
 from vibetrader.analysis.indicators import indicators
@@ -235,6 +236,17 @@ class FocusView:
     data: str | None  # one line about failed fetches of the latest update
     unchanged: int  # live stocks without an entry
     message: str | None  # first run / quiet day sentence
+
+
+@dataclass
+class CallReview:
+    """判断复核: the app's calls (建议 changes, red lines turning 🔴) and how the stock did against QQQ afterwards."""
+
+    summary: pd.DataFrame  # one row per 建议 label (held labels, then watched)
+    red_lines: pd.DataFrame  # 过热红线 / 论文红线
+    details: pd.DataFrame  # every call, newest first, with a Chinese `call` column
+    first_day: date | None  # first saved snapshot day
+    note: str | None  # no snapshots yet
 
 
 class Service:
@@ -512,7 +524,7 @@ class Service:
 
             self.provider = YahooProvider()
         today = self.today()
-        starts = tickers_to_update([], [*self._held(), *self._tracked()], today)
+        starts = tickers_to_update([], [*self._held(), *self._tracked(), *self._open_call_tickers()], today)
         report = run_update(self.provider, self.store, starts, today, datetime.now())
         earnings, filings = self.events or default_event_providers(self.settings)
         events = run_events_update(
@@ -785,7 +797,14 @@ class Service:
             if r.days_to_earnings is not None and not pd.isna(r.days_to_earnings)
         }
         entries = compare(live, rows, earnings, NO_MOVE)
-        tracked = {*self._held(), *self._tracked(), *BENCHMARKS, *MARKET_SERIES, *self.redline_coins()}
+        tracked = {
+            *self._held(),
+            *self._tracked(),
+            *self._open_call_tickers(),
+            *BENCHMARKS,
+            *MARKET_SERIES,
+            *self.redline_coins(),
+        }
         data = data_line(data_problems(self.data_status(), tracked))
         with_entry = {e.ticker for e in entries}
         unchanged = sum(s.ticker not in with_entry for s in live)
@@ -796,6 +815,37 @@ class Service:
         else:
             message = None
         return FocusView(ov.day, baseline, entries, data, unchanged, message)
+
+    # --- call review ----------------------------------------------------------------------------------------
+    def _market_days(self) -> list[date]:
+        return sorted(set(self.store.get_prices([MOVE_BENCHMARK])["date"]))
+
+    def _open_call_tickers(self) -> list[str]:
+        """Tickers with a call younger than 63 market days: their prices are still needed, even off 总览."""
+        snaps = self.store.focus_snapshots()
+        return sorted(open_call_tickers(snaps, self._market_days())) if not snaps.empty else []
+
+    def call_review(self) -> CallReview:
+        snaps = self.store.focus_snapshots()
+        if snaps.empty:
+            empty = pd.DataFrame()
+            note = "还没有保存的判断：每次更新会保存一次，之后这里才有内容。"
+            return CallReview(empty, empty, pd.DataFrame(columns=["date", "ticker", "call"]), None, note)
+        calls = find_calls(snaps)
+        tickers = sorted({c.ticker for c in calls} | {MOVE_BENCHMARK})
+        out = outcomes(calls, self.store.get_prices(tickers), benchmark=MOVE_BENCHMARK)
+        names = {"overheat": "过热红线", "thesis_broken": "论文红线"}
+        red = summarize(out, ("overheat", "thesis_broken"))
+        red["group"] = red["group"].map(names)
+        details = out.assign(
+            call=[
+                label if kind == "review" else f"{names[kind]}越线：「{label}」"
+                for kind, label in zip(out["kind"], out["label"], strict=True)
+            ]
+        ).sort_values(["date", "ticker"], ascending=[False, True], kind="stable")
+        return CallReview(
+            summarize(out, ("review",)), red, details.reset_index(drop=True), min(snaps["date"]), None
+        )
 
     # --- red lines --------------------------------------------------------------------------------------------
     def redline_tickers(self) -> list[str]:
