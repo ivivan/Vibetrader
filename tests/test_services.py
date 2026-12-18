@@ -1209,3 +1209,37 @@ def test_overview_and_focus_computes_once(tmp_path, monkeypatch):
     assert len(calls) == 1
     assert list(ov.holdings["ticker"]) == list(svc.overview().holdings["ticker"])
     assert view.message == svc.focus().message
+
+
+# --- call review --------------------------------------------------------------------------------------------
+def test_call_review_after_one_update(tmp_path):
+    from vibetrader.analysis.calls import HELD_LABELS, WATCH_LABELS
+
+    view = make_research(tmp_path).call_review()  # one update: one snapshot day; NVDA has a valuation
+    assert view.first_day == TODAY and view.note is None
+    assert "NVDA" in set(view.details["ticker"]) and "AAPL" not in set(view.details["ticker"])  # AAPL: 建议 —
+    assert (view.details["status_21"] == "未到期").all()
+    assert set(view.summary["group"]) <= {*HELD_LABELS, *WATCH_LABELS} and not view.summary.empty
+    assert view.summary["note"].str.startswith("样本太少").all()
+
+
+def test_call_review_no_snapshots(tmp_path):
+    svc = Service(
+        Settings(tmp_path), provider=FakeProvider(BARS), today=lambda: TODAY, events=(EVENTS, EVENTS)
+    )
+    view = svc.call_review()
+    assert view.note == "还没有保存的判断：每次更新会保存一次，之后这里才有内容。"
+    assert view.details.empty and view.first_day is None
+
+
+def test_update_keeps_prices_for_open_calls(tmp_path):
+    from vibetrader.models import StockState
+
+    svc = make(tmp_path)
+    svc.store.save_focus_snapshot(
+        date(2026, 1, 5), [StockState("NFLX", False, 1.0, None, None, "继续观察", "—", ())]
+    )
+    provider = FakeProvider({**BARS, "NFLX": daily(90)})
+    svc.provider = provider
+    svc.run_update()
+    assert any(t == "NFLX" for t, *_ in provider.calls)
