@@ -94,7 +94,7 @@ def test_leads_update_windows_and_log(store):
     fake = Recording({SEARCH.terms: [DOC_B, DOC_A]})
     rep = run_leads_update(fake, store, [("HOOD", "L", SEARCH)], DAY, NOW)
     assert fake.since == [DAY - timedelta(days=90)] and not rep.failed
-    assert store.get_leads("HOOD")["L"] == [DOC_B, DOC_A]
+    assert [d.number for d in store.get_leads("HOOD")["L"]] == [DOC_B.number, DOC_A.number]
     run_leads_update(fake, store, [("HOOD", "L", SEARCH)], DAY, NOW)
     assert fake.since[-1] == DOC_B.date - timedelta(days=7)
     assert store.last_ok_fetch("HOOD leads") is not None
@@ -121,3 +121,15 @@ def test_no_provider_no_rows(store):
 
 def test_status_kind_leads():
     assert _status_kind("HOOD leads") == "leads"
+
+
+def test_store_keeps_first_found_date(store):
+    store.save_leads("HOOD", "L", [DOC_A], found=date(2026, 12, 10))
+    store.save_leads("HOOD", "L", [DOC_A, DOC_B], found=date(2026, 12, 18))
+    got = {d.number: d.found for d in store.get_leads("HOOD")["L"]}
+    assert got == {DOC_A.number: date(2026, 12, 10), DOC_B.number: date(2026, 12, 18)}
+
+
+def test_leads_update_records_found_today(store):
+    run_leads_update(FakeLeads({SEARCH.terms: [DOC_A]}), store, [("HOOD", "L", SEARCH)], DAY, NOW)
+    assert store.get_leads("HOOD")["L"][0].found == DAY

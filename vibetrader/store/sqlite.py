@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS sentiment(ticker TEXT, date TEXT, target_mean REAL, t
     analysts INTEGER, short_pct REAL, short_date TEXT, revisions_up INTEGER, revisions_down INTEGER,
     eps_now REAL, eps_30d REAL, PRIMARY KEY(ticker, date));
 CREATE TABLE IF NOT EXISTS leads(ticker TEXT, line TEXT, number TEXT, date TEXT, type TEXT, agencies TEXT,
-    title TEXT, abstract TEXT, url TEXT, PRIMARY KEY(ticker, line, number));
+    title TEXT, abstract TEXT, url TEXT, found TEXT, PRIMARY KEY(ticker, line, number));
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
@@ -355,11 +355,14 @@ class PriceStore:
             r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5], r[6], day(r[7]), r[8], r[9], r[10], r[11]
         )
 
-    def save_leads(self, ticker: str, line: str, docs: list[LeadDoc]) -> None:
-        """Keyed by (ticker, line text, document number): a document seen again replaces its row."""
+    def save_leads(self, ticker: str, line: str, docs: list[LeadDoc], found: date | None = None) -> None:
+        """Keyed by (ticker, line text, document number): a document seen again updates its details but keeps the
+        date it was first fetched (`found`, default each doc's own)."""
         with self._conn() as c:
             c.executemany(
-                "INSERT OR REPLACE INTO leads VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO leads VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker, line, number) DO UPDATE SET "
+                "date = excluded.date, type = excluded.type, agencies = excluded.agencies, title = excluded.title, "
+                "abstract = excluded.abstract, url = excluded.url",
                 [
                     (
                         ticker,
@@ -371,6 +374,7 @@ class PriceStore:
                         d.title,
                         d.abstract,
                         d.url,
+                        None if (found or d.found) is None else (found or d.found).isoformat(),
                     )
                     for d in docs
                 ],
@@ -380,14 +384,15 @@ class PriceStore:
         """Line text → stored documents, newest first."""
         with self._conn() as c:
             rows = c.execute(
-                "SELECT line, number, date, type, agencies, title, abstract, url FROM leads WHERE ticker = ? "
+                "SELECT line, number, date, type, agencies, title, abstract, url, found FROM leads WHERE ticker = ? "
                 "ORDER BY date DESC, number DESC",
                 (ticker,),
             ).fetchall()
         out: dict[str, list[LeadDoc]] = {}
-        for line, number, d, kind, agencies, title, abstract, url in rows:
+        for line, number, d, kind, agencies, title, abstract, url, found in rows:
+            when = None if found is None else date.fromisoformat(found)
             out.setdefault(line, []).append(
-                LeadDoc(number, date.fromisoformat(d), kind, agencies, title, abstract, url)
+                LeadDoc(number, date.fromisoformat(d), kind, agencies, title, abstract, url, when)
             )
         return out
 

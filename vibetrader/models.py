@@ -142,6 +142,7 @@ class LeadDoc:
     title: str
     abstract: str | None
     url: str
+    found: datetime.date | None = None  # the update that first fetched it
 
 
 class LedgerError(Exception):

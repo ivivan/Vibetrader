@@ -328,7 +328,7 @@ def run_leads_update(
             except Exception as e:  # noqa: BLE001 - one search must not stop the rest
                 errors.append(f"{type(e).__name__}: {e}")
                 continue
-            store.save_leads(tk, line, docs)
+            store.save_leads(tk, line, docs, found=today)
             found += len(docs)
         message = f"{found} documents in {len(items)} searches"
         if errors:

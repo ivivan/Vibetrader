@@ -131,7 +131,7 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   `leads: [{source: federal_register, terms: [...], agencies: [...]}]` (written lines only; any term matches; a term
   with a space is a quoted phrase). Each update searches the Federal Register (no key; only terms and agency slugs are
   sent): 90 days back the first time per (ticker, line text), then from the newest stored lead − 7 days; table `leads`,
-  fetch-log `"<T> leads"`. A lead published after the line's `checked` date is new: the line shows 待复核 and "有 N 条新线索",
+  fetch-log `"<T> leads"`. A lead published or first fetched after the line's `checked` date is new: the line shows 待复核 and "有 N 条新线索",
   总览 论文 gets `· 线索 N`, `--changes` section 6 lists them. Leads never change a state or the holding verdict.
   Tests pass `leads=FakeLeads(...)` to `Service`. SEC full-text search and court records were skipped (owner, 2026-12-18).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in

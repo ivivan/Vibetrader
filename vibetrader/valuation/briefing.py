@@ -15,6 +15,7 @@ import pandas as pd
 from vibetrader.config import BENCHMARKS, MARKET_SERIES, YIELD_SERIES
 from vibetrader.market.events import earnings_timing
 from vibetrader.models import Fact, LeadDoc
+from vibetrader.redlines.checks import is_new
 from vibetrader.redlines.params import RedLinesFile
 from vibetrader.valuation.engine import ValuationResult
 from vibetrader.valuation.params import SCENARIOS, ValuationFile
@@ -339,7 +340,7 @@ def render_briefing(v: ChangesView) -> str:
             done = f"（上次核查：{s.checked}，{s.note}）" if s else "（尚未核查）"
             out.append(f"- [ ] {line.text}{done}")
             for d in v.leads.get(line.text, []):
-                if s is None or d.date > s.checked:
+                if is_new(d, s):
                     out.append(
                         f"  - 新线索：{d.date} {lead_type(d.type)} · {d.agencies}：[{d.title}]({d.url})"
                     )

@@ -442,3 +442,12 @@ def test_automatic_check_ignores_leads():
     line = RedLine("NRC 挫折", "share_growth", {"max": 0.1})
     r = check_line(line, inputs(leads={"NRC 挫折": [lead(date(2026, 12, 12))]}))
     assert r.new_leads == 0 and r.leads == ()
+
+
+def test_lead_fetched_after_check_is_new_even_if_published_before():
+    import dataclasses
+
+    late = dataclasses.replace(lead(date(2026, 12, 8)), found=date(2026, 12, 11))  # overlap / backfill
+    seen = dataclasses.replace(lead(date(2026, 12, 7)), found=date(2026, 12, 10))  # fetched on the check day
+    r = check_line(WRITTEN, inputs(leads={"NRC 挫折": [late, seen]}))
+    assert r.new_leads == 1 and r.review_due and r.leads[0] == late

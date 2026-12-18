@@ -14,7 +14,7 @@ from typing import Literal
 import pandas as pd
 
 from vibetrader.models import Fact, LeadDoc, Sentiment
-from vibetrader.redlines.params import RedLine
+from vibetrader.redlines.params import LineStatus, RedLine
 from vibetrader.valuation.params import SCENARIO_LABELS
 
 State = Literal["ok", "near", "hit", "unknown"]
@@ -275,11 +275,20 @@ CHECKS = {
 }
 
 
+def is_new(d: LeadDoc, status: LineStatus | None) -> bool:
+    """Published or first fetched after the line's last check (every lead when never checked)."""
+    if status is None:
+        return True
+    return d.date > status.checked or (d.found is not None and d.found > status.checked)
+
+
 def check_line(line: RedLine, x: Inputs) -> LineResult:
     if line.check_type is None:
         s = line.status
-        leads = tuple(x.leads.get(line.text, ()))
-        new = sum(s is None or d.date > s.checked for d in leads)
+        stored = x.leads.get(line.text, [])
+        fresh = [d for d in stored if is_new(d, s)]
+        leads = (*fresh, *(d for d in stored if not is_new(d, s)))  # new ones first, each part newest first
+        new = len(fresh)
         tail = f"有 {new} 条新线索。" if new else ""
         if s is None:
             return LineResult(line.text, "unknown", "尚未核查。" + tail, True, True, leads, new)
