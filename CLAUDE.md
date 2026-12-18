@@ -145,7 +145,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
 - **Call review (判断复核)** (`analysis/calls.py`, page `views/calls.py` after 每日复盘, design
   `docs/superpowers/specs/2026-12-18-call-review-design.md`): strategy review B. Scores the app's own calls from
   `focus_snapshots`: a call is counted only on the day a 建议 label appears or changes (`—` days skipped) or a red line
-  turns 🔴 (unusable-file days skipped). Outcome = stock return − QQQ return over 21 and 63 market days (QQQ dates),
+  turns 🔴 (unusable-file days skipped; a 🔴 line that reads ⚪ for a day stays 🔴, only ok/near resets it).
+  The summary counts 无数据 calls per horizon so missing prices never hide quietly. Outcome = stock return − QQQ return over 21 and 63 market days (QQQ dates),
   from split-adjusted stored closes, never the snapshot's close; `未到期` / `无数据` otherwise. Each call keeps its full
   window even when a newer call arrives (marked `之后又有新判断`). Groups with fewer than 5 matured calls show
   `样本太少` instead of averages. The price update keeps fetching prices for tickers with a call younger than 63

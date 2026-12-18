@@ -31,11 +31,18 @@ class Call:
     label: str  # the 建议 label, or the red line's text
 
 
-def _hits(text) -> set[tuple[str, str]] | None:
-    """(group, text) of the lines that are hit; None for an unusable red-lines file."""
+def _hits(text, before: set[tuple[str, str]] | None) -> set[tuple[str, str]] | None:
+    """(group, text) of the lines that are hit; None for an unusable red-lines file. A line that was hit and can't
+    be checked today (unknown) stays hit, so a one-day data gap doesn't count the same call twice."""
     if text is None or (isinstance(text, float) and math.isnan(text)):
         return None
-    return {(x["group"], x["text"]) for x in json.loads(text) if x["state"] == "hit"}
+    lines = json.loads(text)
+    kept = before or set()
+    return {
+        (x["group"], x["text"])
+        for x in lines
+        if x["state"] == "hit" or (x["state"] == "unknown" and (x["group"], x["text"]) in kept)
+    }
 
 
 def find_calls(snapshots: pd.DataFrame) -> list[Call]:
@@ -50,7 +57,7 @@ def find_calls(snapshots: pd.DataFrame) -> list[Call]:
                 calls.append(Call(r.date, ticker, "review", r.review))
             if r.review != NO_VERDICT:
                 label = r.review
-            now = _hits(r.lines)
+            now = _hits(r.lines, hits)
             if now is None:
                 continue
             for group, text in sorted(now - (hits or set())):
@@ -112,7 +119,8 @@ def summarize(
     horizons: tuple[int, ...] = HORIZONS,
 ) -> pd.DataFrame:
     """One row per group: the 建议 label for "review", else the red-line kind. Averages only with enough matured
-    calls; otherwise a plain note (with the first horizon's matured count)."""
+    calls; otherwise a plain note (the first horizon's matured count, or which longer horizon is still short).
+    `no_data_h` counts calls that can never be scored (no price on the call day or the end day)."""
     sel = out[out["kind"].isin(kinds)]
     key = "label" if kinds == ("review",) else "kind"
     order = [*HELD_LABELS, *WATCH_LABELS] if key == "label" else list(kinds)
@@ -127,13 +135,24 @@ def summarize(
             row[f"matured_{h}"] = len(done)
             row[f"avg_{h}"] = float(done.mean()) if enough else float("nan")
             row[f"beat_{h}"] = int((done > 0).sum())
+            row[f"no_data_{h}"] = int((part[f"status_{h}"] == NO_DATA).sum())
         first = row[f"matured_{horizons[0]}"]
-        row["note"] = None if first >= min_matured else f"样本太少（{first} 次），还不能下结论"
+        short = [h for h in horizons[1:] if row[f"matured_{h}"] < min_matured]
+        if first < min_matured:
+            row["note"] = f"样本太少（{first} 次），还不能下结论"
+        elif short:
+            row["note"] = "；".join(f"{_months(h)} 个月样本太少（{row[f'matured_{h}']} 次）" for h in short)
+        else:
+            row["note"] = None
         rows.append(row)
     columns = ["group", "calls"]
     for h in horizons:
-        columns += [f"matured_{h}", f"avg_{h}", f"beat_{h}"]
+        columns += [f"matured_{h}", f"avg_{h}", f"beat_{h}", f"no_data_{h}"]
     return pd.DataFrame(rows, columns=[*columns, "note"])
+
+
+def _months(h: int) -> int:
+    return round(h / 21)
 
 
 def open_call_tickers(

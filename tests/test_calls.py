@@ -82,6 +82,18 @@ def test_red_line_hit_again_after_recovering():
     assert [c.date for c in find_calls(df) if c.kind != "review"] == [D1, D3]
 
 
+def test_red_line_unknown_for_a_day_is_not_a_new_call():
+    unknown = HIT.replace('"hit"', '"unknown"')
+    df = frame(snap(D1, "A", lines=HIT), snap(D2, "A", lines=unknown), snap(D3, "A", lines=HIT))
+    assert [c.date for c in find_calls(df) if c.kind != "review"] == [D1]
+
+
+def test_red_line_unknown_first_then_hit_counts():
+    unknown = HIT.replace('"hit"', '"unknown"')
+    df = frame(snap(D1, "A", lines=unknown), snap(D2, "A", lines=HIT))
+    assert [c.date for c in find_calls(df) if c.kind != "review"] == [D2]
+
+
 def test_red_line_already_hit_on_first_snapshot_counts():
     hit = HIT.replace("thesis_broken", "overheat").replace('"X"', '"Y"')
     assert [(c.kind, c.label) for c in find_calls(frame(snap(D1, "A", lines=hit))) if c.kind != "review"] == [
@@ -160,7 +172,38 @@ def test_summarize_averages_and_beats_with_five():
         }
     )
     row = summarize(out, ("review",)).iloc[0]
-    assert row.avg_21 == pytest.approx(0.05) and row.beat_21 == 3 and row.note is None
+    assert row.avg_21 == pytest.approx(0.05) and row.beat_21 == 3 and row.note == "3 个月样本太少（0 次）"
+
+
+def test_summarize_counts_no_data():
+    out = pd.DataFrame(
+        {
+            "kind": "review",
+            "label": ["可以加仓"] * 3,
+            "status_21": ["到期", "无数据", "未到期"],
+            "ex_21": [0.1, float("nan"), float("nan")],
+            "status_63": ["无数据", "无数据", "未到期"],
+            "ex_63": float("nan"),
+        }
+    )
+    row = summarize(out, ("review",)).iloc[0]
+    assert row.no_data_21 == 1 and row.no_data_63 == 2
+
+
+def test_summarize_notes_second_horizon_too_few():
+    out = pd.DataFrame(
+        {
+            "kind": "review",
+            "label": ["可以加仓"] * 5,
+            "status_21": "到期",
+            "ex_21": 0.1,
+            "status_63": ["到期", "到期", "未到期", "未到期", "未到期"],
+            "ex_63": [0.1, 0.1, float("nan"), float("nan"), float("nan")],
+        }
+    )
+    row = summarize(out, ("review",)).iloc[0]
+    assert row.avg_21 == pytest.approx(0.1) and math.isnan(row.avg_63)
+    assert row.note == "3 个月样本太少（2 次）"
 
 
 def test_summarize_red_lines_group_by_kind():

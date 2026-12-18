@@ -23,9 +23,11 @@ SUMMARY = {
     "matured_21": st.column_config.NumberColumn("1 个月已到期"),
     "avg_21": st.column_config.NumberColumn("1 个月平均超额收益", format="percent"),
     "beat_21": st.column_config.NumberColumn("1 个月跑赢 QQQ"),
+    "no_data_21": st.column_config.NumberColumn("1 个月无数据", help="判断那天或到期那天没有价格，无法计算"),
     "matured_63": st.column_config.NumberColumn("3 个月已到期"),
     "avg_63": st.column_config.NumberColumn("3 个月平均超额收益", format="percent"),
     "beat_63": st.column_config.NumberColumn("3 个月跑赢 QQQ"),
+    "no_data_63": st.column_config.NumberColumn("3 个月无数据", help="判断那天或到期那天没有价格，无法计算"),
     "note": st.column_config.TextColumn("说明"),
 }
 
