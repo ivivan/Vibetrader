@@ -355,7 +355,62 @@ def quality_tab(t: str) -> None:
     )
 
 
-tabs = st.tabs(["概况", "估值", "检验", "消息与财报", "论文与红线", "质量体检"])
+def holders_tab(t: str) -> None:
+    v = guard(lambda: svc.holders(t))
+    st.caption(
+        "参考信息，不影响估值和建议。机构申报在季度结束后 45 天内提交，数字已是 1.5–4.5 个月前的情况。"
+    )
+    st.markdown("**5% 以上的股东（SEC 13D / 13G）**")
+    if not v.rows:
+        st.info("没有 5% 以上股东的申报（只看最近一年保存的申报文件）。")
+    else:
+        rows = [
+            {
+                "持有人": r.filing.filer or "—",
+                "比例": "—" if r.filing.percent is None else f"{r.filing.percent:g}%",
+                "变化": r.change,
+                "事件日": r.filing.event_date.isoformat() if r.filing.event_date else "—",
+                "申报": r.filing.form.replace("SCHEDULE ", "").replace("SC ", ""),
+                "链接": r.filing.url or None,
+            }
+            for r in v.rows
+        ]
+        st.dataframe(
+            rows,
+            hide_index=True,
+            width="stretch",
+            column_config={"链接": st.column_config.LinkColumn("链接", display_text="filing")},
+        )
+    inst = v.institutions
+    if inst is None or (inst.inst_pct is None and not inst.holders):
+        st.info("Yahoo 没有这只股票的机构数据。")
+        return
+    dates = [h.reported for h in inst.holders if h.reported]
+    as_of = f"，截至 {max(dates).isoformat()}" if dates else ""
+    parts = []
+    if inst.inst_pct is not None:
+        parts.append(f"机构持股 {inst.inst_pct * 100:.0f}%")
+    if inst.inst_count is not None:
+        parts.append(f"{inst.inst_count:,} 家机构")
+    st.markdown(f"**机构概况（Yahoo{as_of}）**：" + ("，".join(parts) if parts else "—"))
+    if inst.holders:
+        st.markdown("**前 10 大机构持有人**")
+        rows = [
+            {
+                "持有人": h.name,
+                "比例": "—" if h.pct_held is None else f"{h.pct_held * 100:.2f}%",
+                "相比上季度": "—"
+                if h.pct_change is None
+                else f"{h.pct_change * 100:+.1f}%" + ("（本季减持）" if h.pct_change <= -0.10 else ""),
+                "报告日期": h.reported.isoformat() if h.reported else "—",
+            }
+            for h in inst.holders
+        ]
+        st.dataframe(rows, hide_index=True, width="stretch")
+        st.caption("“本季减持”：这家机构的持股比上一季度少了 10% 以上。前 10 名多是指数基金，它们很少离场。")
+
+
+tabs = st.tabs(["概况", "估值", "检验", "消息与财报", "论文与红线", "质量体检", "机构持仓"])
 with tabs[0]:
     summary_tab(ticker)
 with tabs[1]:
@@ -368,3 +423,5 @@ with tabs[4]:
     redlines_tab(ticker)
 with tabs[5]:
     quality_tab(ticker)
+with tabs[6]:
+    holders_tab(ticker)

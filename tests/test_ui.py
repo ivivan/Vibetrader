@@ -164,7 +164,7 @@ def _stock(t):
     return at.run(timeout=30)
 
 
-TABS = ["概况", "估值", "检验", "消息与财报", "论文与红线", "质量体检"]
+TABS = ["概况", "估值", "检验", "消息与财报", "论文与红线", "质量体检", "机构持仓"]
 
 
 @pytest.mark.parametrize(
@@ -523,3 +523,89 @@ def test_calls_page_without_snapshots(tmp_path, monkeypatch):
 def test_calls_in_navigation():
     text = (UI / "streamlit_app.py").read_text(encoding="utf-8")
     assert text.index('"views/daily.py"') < text.index('"views/calls.py"') < text.index('"views/status.py"')
+
+
+def _seed_holders(data_dir):
+    from datetime import date as d
+    from datetime import datetime as dt
+
+    from vibetrader.models import HolderFiling, InstitutionHolder, InstitutionSnapshot
+    from vibetrader.store.sqlite import PriceStore
+
+    s = PriceStore(data_dir / "market.db")
+    now = dt(2026, 12, 18, 18)
+    s.save_holder_filing(
+        HolderFiling(
+            "AAPL",
+            "a",
+            "SCHEDULE 13G",
+            d(2026, 5, 1),
+            d(2026, 3, 31),
+            "FMR LLC",
+            1e8,
+            6.1,
+            True,
+            "https://sec/a",
+        ),
+        now,
+    )
+    s.save_holder_filing(
+        HolderFiling(
+            "AAPL",
+            "b",
+            "SCHEDULE 13G/A",
+            d(2026, 11, 5),
+            d(2026, 9, 30),
+            "FMR LLC",
+            5e7,
+            3.8,
+            True,
+            "https://sec/b",
+        ),
+        now,
+    )
+    s.save_institutions(
+        InstitutionSnapshot(
+            "AAPL",
+            d(2026, 12, 18),
+            0.81132,
+            1988,
+            (
+                InstitutionHolder("Blackrock Inc.", d(2026, 9, 30), 0.0895, 71029610, 0.0478),
+                InstitutionHolder("Some Fund", d(2026, 9, 30), 0.02, 1000, -0.25),
+            ),
+        )
+    )
+
+
+def _texts(at):
+    out = [c.value for c in at.caption] + [m.value for m in at.markdown] + [i.value for i in at.info]
+    for df in at.dataframe:
+        out += [str(v) for v in df.value.astype(str).to_numpy().ravel()]
+    return "\n".join(out)
+
+
+def test_holders_tab_shows_both_tables(populated, tmp_path):
+    _seed_holders(tmp_path)
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    text = _texts(at)
+    for needle in [
+        "5% 以上的股东",
+        "FMR LLC",
+        "降到 5% 以下",
+        "机构持股 81%",
+        "1,988 家机构",
+        "Blackrock Inc.",
+        "本季减持",
+        "参考信息，不影响估值和建议",
+    ]:
+        assert needle in text, needle
+
+
+def test_holders_tab_without_data(populated):
+    at = _stock("AMZN")
+    assert not at.exception, at.exception
+    text = _texts(at)
+    assert "没有 5% 以上股东的申报" in text
+    assert "Yahoo 没有这只股票的机构数据" in text

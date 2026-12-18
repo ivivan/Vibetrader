@@ -151,6 +151,16 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   window even when a newer call arrives (marked `之后又有新判断`). Groups with fewer than 5 matured calls show
   `样本太少` instead of averages. The price update keeps fetching prices for tickers with a call younger than 63
   market days (`Service._open_call_tickers`), so stocks dropped from 总览 are still scored. Reporting only.
+- **Institutional holders (机构持仓)** (`market/holders.py`, `analysis/holders.py`, design
+  `docs/superpowers/specs/2026-12-18-institutional-holders-design.md`): reference only. Red-line stocks' 13D/13G filings
+  (already in `filings`) are downloaded once and parsed from XML (`filings.url` without the `xsl…/` folder): the
+  reporting person with the largest percent (a group's total), shares, percent, event date; table `holder_filings`,
+  fetch-log `"<T> holders"`; unreadable → kept with `parsed=0`, shown 无法读取. Yahoo `major_holders` +
+  `institutional_holders` (top 10) at most weekly; tables `institution_snapshots` / `institution_holders`, fetch-log
+  `"<T> institutions"`; tests pass `institutions=FakeInstitutions(...)` (real Yahoo only when `provider` is None). Events
+  (fixed): below 5% on a `/A`; ≥ 1 point lower than the same holder's previous filing; a new 13D or 13G → 13D; one per
+  filing. They reach 今天要看的 when their accession is not in the previous snapshot (`focus_snapshots.holder_alerts`;
+  NULL = before this feature → nothing new). 个股 tab 机构持仓 (`Service.holders`).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design
