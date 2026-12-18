@@ -15,6 +15,7 @@ from vibetrader.models import (
     EarningsEvent,
     Fact,
     Filing,
+    HolderFiling,
     InsiderTrade,
     LeadDoc,
     LineState,
@@ -47,6 +48,8 @@ CREATE TABLE IF NOT EXISTS sentiment(ticker TEXT, date TEXT, target_mean REAL, t
     eps_now REAL, eps_30d REAL, PRIMARY KEY(ticker, date));
 CREATE TABLE IF NOT EXISTS leads(ticker TEXT, line TEXT, number TEXT, date TEXT, type TEXT, agencies TEXT,
     title TEXT, abstract TEXT, url TEXT, found TEXT, PRIMARY KEY(ticker, line, number));
+CREATE TABLE IF NOT EXISTS holder_filings(ticker TEXT, accession TEXT, form TEXT, filed TEXT, event_date TEXT,
+    filer TEXT, shares REAL, percent REAL, parsed INTEGER, url TEXT, at TEXT, PRIMARY KEY(accession, ticker));
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 CREATE TABLE IF NOT EXISTS focus_snapshots(date TEXT, ticker TEXT, held INTEGER, close REAL, band TEXT,
@@ -396,6 +399,58 @@ class PriceStore:
                 "INSERT OR REPLACE INTO insider_parsed VALUES (?,?,?)",
                 (accession, ticker, at.isoformat(timespec="seconds")),
             )
+
+    def save_holder_filing(self, f: HolderFiling, at: datetime) -> None:
+        """A parsed (or unreadable) 13D/13G, kept so it is downloaded once."""
+        iso = lambda d: None if d is None else d.isoformat()
+        with self._conn() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO holder_filings VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    f.ticker,
+                    f.accession,
+                    f.form,
+                    f.filed.isoformat(),
+                    iso(f.event_date),
+                    f.filer,
+                    f.shares,
+                    f.percent,
+                    int(f.parsed),
+                    f.url,
+                    at.isoformat(timespec="seconds"),
+                ),
+            )
+
+    def parsed_holder_accessions(self, ticker: str) -> set[str]:
+        with self._conn() as c:
+            return {
+                a for (a,) in c.execute("SELECT accession FROM holder_filings WHERE ticker = ?", (ticker,))
+            }
+
+    def holder_filings(self, ticker: str) -> list[HolderFiling]:
+        """Oldest first, by event date (the filing date when the event date is unknown), then accession."""
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT ticker, accession, form, filed, event_date, filer, shares, percent, parsed, url"
+                " FROM holder_filings WHERE ticker = ?",
+                (ticker,),
+            ).fetchall()
+        out = [
+            HolderFiling(
+                t,
+                a,
+                fm,
+                date.fromisoformat(fd),
+                date.fromisoformat(ev) if ev else None,
+                fl,
+                sh,
+                pc,
+                bool(ok),
+                url or "",
+            )
+            for t, a, fm, fd, ev, fl, sh, pc, ok, url in rows
+        ]
+        return sorted(out, key=lambda f: (f.event_date or f.filed, f.filed, f.accession))
 
     def parsed_insider(self, ticker: str) -> set[str]:
         with self._conn() as c:

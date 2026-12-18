@@ -24,6 +24,8 @@ KIND_ZH = {
     "sentiment": "分析师数据",
     "supply": "流通量",
     "leads": "线索",
+    "holders": "大股东申报",
+    "institutions": "机构持仓",
 }
 STANDING = 8  # earnings: shown while it applies, not a change
 
@@ -50,7 +52,17 @@ def status_kind(name: str) -> str:
     """Classify a fetch-log row. "SEC filings" must be checked before the " filings" suffix."""
     if name == "SEC filings":
         return "setup"
-    for kind in ("earnings", "facts", "insider", "sentiment", "supply", "leads", "filings"):
+    for kind in (
+        "earnings",
+        "facts",
+        "insider",
+        "sentiment",
+        "supply",
+        "leads",
+        "holders",
+        "institutions",
+        "filings",
+    ):
         if name.endswith(f" {kind}"):
             return kind
     return "prices"

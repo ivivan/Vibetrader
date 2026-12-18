@@ -68,6 +68,7 @@ from vibetrader.update import (
     record_account_snapshot,
     run_events_update,
     run_facts_update,
+    run_holders_update,
     run_insider_update,
     run_leads_update,
     run_sentiment_update,
@@ -532,6 +533,7 @@ class Service:
         )
         facts = run_facts_update(filings, self.store, self._sec_tickers(), datetime.now())
         insider = run_insider_update(filings, self.store, self.redline_tickers(), today, datetime.now())
+        holders = run_holders_update(filings, self.store, self.redline_tickers(), datetime.now())
         crowd, supply = self.sentiment or (default_sentiment_providers() if real else (None, None))
         senti = run_sentiment_update(crowd, self.store, self.redline_tickers(), today, datetime.now())
         coins = run_supply_update(supply, self.store, self.redline_coins(), datetime.now())
@@ -545,6 +547,7 @@ class Service:
             + events.results
             + facts.results
             + insider.results
+            + holders.results
             + senti.results
             + coins.results
             + leads.results

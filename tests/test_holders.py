@@ -1,7 +1,13 @@
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
+import pytest
+
+from vibetrader.market.events import FakeEvents
 from vibetrader.market.holders import normalize_name, parse_schedule13, raw_xml_url
+from vibetrader.models import Filing, HolderFiling
+from vibetrader.store.sqlite import PriceStore
+from vibetrader.update import run_holders_update
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -66,3 +72,70 @@ def test_raw_xml_url():
 def test_normalize_name():
     assert normalize_name("FMR, LLC.") == normalize_name("fmr llc")
     assert normalize_name("Vanguard Group Inc") != normalize_name("Vanguard Capital")
+
+
+# --- store and update ---------------------------------------------------------------------------------------
+
+NOW = datetime(2026, 12, 18, 18, 0)
+BASE = "https://www.sec.gov/Archives/edgar/data/924613"
+
+
+@pytest.fixture
+def store(tmp_path):
+    return PriceStore(tmp_path / "m.db")
+
+
+def sec_filing(acc: str, filed: date, form: str = "SCHEDULE 13G/A") -> Filing:
+    return Filing(
+        "NOK",
+        924613,
+        acc,
+        form,
+        filed,
+        None,
+        "",
+        "Passive stake >5% (13G)",
+        f"{BASE}/{acc}/xslSCHEDULE_13G_X02/primary_doc.xml",
+    )
+
+
+def test_holder_filings_round_trip(store):
+    later = HolderFiling(
+        "NOK", "b", "SCHEDULE 13G/A", date(2026, 11, 5), date(2026, 9, 30), "FMR LLC", 2.1e8, 3.8, True, "u2"
+    )
+    earlier = HolderFiling("NOK", "a", "SCHEDULE 13G", date(2026, 5, 6), None, "", None, None, False, "u1")
+    store.save_holder_filing(later, NOW)
+    store.save_holder_filing(earlier, NOW)
+    assert store.holder_filings("NOK") == [earlier, later]  # oldest first: event date, else filing date
+    assert store.parsed_holder_accessions("NOK") == {"a", "b"}
+    assert store.holder_filings("CCJ") == []
+
+
+def test_holders_update_parses_each_filing_once(store):
+    store.upsert_filings(
+        [sec_filing("acc-1", date(2026, 11, 5)), sec_filing("acc-4", date(2026, 11, 6), "4")]
+    )
+    events = FakeEvents(insider={f"{BASE}/acc-1/primary_doc.xml": fixture("schedule13g_nok.xml")})
+    report = run_holders_update(events, store, ["NOK"], NOW)
+    assert events.insider_calls == 1
+    assert report.results[0].ticker == "NOK holders" and report.results[0].ok
+    [f] = store.holder_filings("NOK")
+    assert (f.filer, f.percent, f.url) == (
+        "FMR LLC",
+        3.8,
+        f"{BASE}/acc-1/xslSCHEDULE_13G_X02/primary_doc.xml",
+    )
+    run_holders_update(events, store, ["NOK"], NOW)
+    assert events.insider_calls == 1  # already parsed: not downloaded again
+
+
+def test_holders_update_without_sec_does_nothing(store):
+    assert run_holders_update(None, store, ["NOK"], NOW).results == []
+
+
+def test_holders_update_one_bad_filing_reports_fail(store):
+    store.upsert_filings([sec_filing("acc-bad", date(2026, 11, 6)), sec_filing("acc-1", date(2026, 11, 5))])
+    events = FakeEvents(insider={f"{BASE}/acc-1/primary_doc.xml": fixture("schedule13g_nok.xml")})
+    report = run_holders_update(events, store, ["NOK"], NOW)
+    assert not report.results[0].ok and "acc-bad" in report.results[0].message
+    assert store.parsed_holder_accessions("NOK") == {"acc-1"}

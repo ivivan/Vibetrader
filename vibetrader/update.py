@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from vibetrader.analysis.snapshot import market_days
@@ -27,6 +27,7 @@ from vibetrader.market.events import (
 )
 from vibetrader.market.facts import FACTS_VERSION
 from vibetrader.market.fedreg import FederalRegister, LeadsProvider
+from vibetrader.market.holders import HOLDER_FORMS, parse_schedule13, raw_xml_url
 from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import (
@@ -253,6 +254,37 @@ def run_insider_update(
         if errors:
             message += f"; {len(errors)} failed ({errors[0]})"
         _record(store, results, UpdateResult(f"{t} insider", not errors, trades, message), now)
+    return UpdateReport(results)
+
+
+def run_holders_update(
+    filings: FilingsProvider | None, store: PriceStore, tickers: list[str], now: datetime
+) -> UpdateReport:
+    """Every stored 13D/13G not read yet: downloaded once, parsed, stored (unreadable ones too). Runs after filings.
+
+    A download that fails is reported in the ticker's row and tried again next run.
+    """
+    results: list[UpdateResult] = []
+    if filings is None:
+        return UpdateReport(results)
+    for t in tickers:
+        known = store.parsed_holder_accessions(t)
+        rows = store.get_filings([t])
+        todo = rows[rows["form"].isin(HOLDER_FORMS) & ~rows["accession"].isin(known)]
+        done, errors = 0, []
+        for f in todo.itertuples():
+            try:
+                xml = filings.insider_xml(raw_xml_url(f.url))  # any EDGAR XML, not only Form 4
+            except Exception as e:  # noqa: BLE001 - one bad filing must not stop the rest
+                errors.append(f"{f.accession}: {type(e).__name__}: {e}")
+                continue
+            parsed = parse_schedule13(t, f.accession, f.form, f.filed, xml)
+            store.save_holder_filing(replace(parsed, url=f.url), now)
+            done += 1
+        message = f"{done} new filings"
+        if errors:
+            message += f"; {len(errors)} failed ({errors[0]})"
+        _record(store, results, UpdateResult(f"{t} holders", not errors, done, message), now)
     return UpdateReport(results)
 
 
