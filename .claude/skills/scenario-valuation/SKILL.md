@@ -322,6 +322,13 @@ watch:
 - **第一次起草：** 写 `research/<T>/proposals/<YYYY-MM-DD>-redlines.yaml` 和 `<YYYY-MM-DD>-redlines-proposal.md`（每条红线和阈值都写理由），停下来请本人审批；批准后复制为 `research/<T>/redlines.yaml`，在 `changelog.md` 追加一行。
 - **每次更新：** `--changes` 第 6 节列出所有文字红线和观察项；在更新提案里为每条文字红线写新的 `status`（state：ok / near / hit，checked 为当天，note 一句中文说明证据），阈值的修改也放在同一份提案里。审批后与 `valuation.yaml` 一起写入。
 - 个股页「论文与红线」标签和总览的「过热」「论文」两列显示结果；文字红线在最新申报文件之后还没有核查时显示“待复核”。
+- **联邦公报线索（`leads`）：** 取决于政府规则或审批的文字红线可以加搜索条件，例如
+  `leads: [{source: federal_register, terms: [Oklo], agencies: [nuclear-regulatory-commission, energy-department]}]`。
+  只能写在文字红线下；`terms` 要具体（公司名、产品名、法规用语，多个词的短语会整体匹配），`agencies` 用联邦公报的机构代号
+  （网址 federalregister.gov/agencies/<代号> 里的那一段）以减少无关结果。和其他红线修改一样走提案 → 本人批准。
+  每次更新时 `--changes` 第 6 节在文字红线下列出“新线索”（发布日期晚于上次核查）；逐条读，必要时打开原文，
+  在新的 `status` 的 note 里写明结论（例如“12 月 9 日 CFTC 规则只涉及……，不构成限制”）。写入新的 checked 日期后，
+  这些线索不再算新。线索不会自动改变红线状态。
 
 提案骨架：
 

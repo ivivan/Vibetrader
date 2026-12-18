@@ -27,6 +27,7 @@ from vibetrader.market.events import (
     YahooEarnings,
 )
 from vibetrader.market.facts import FACTS_VERSION
+from vibetrader.market.fedreg import FederalRegister, LeadsProvider
 from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import (
@@ -36,7 +37,7 @@ from vibetrader.market.sentiment import (
     YahooSentiment,
 )
 from vibetrader.models import Trade
-from vibetrader.redlines.params import list_redline_tickers, redline_coins
+from vibetrader.redlines.params import LeadSearch, lead_searches, list_redline_tickers, redline_coins
 from vibetrader.store.sqlite import PriceStore
 from vibetrader.valuation.params import list_tickers
 
@@ -294,6 +295,52 @@ def run_supply_update(
     return UpdateReport(results)
 
 
+LEADS_LOOKBACK_DAYS = 90  # a search's first fetch
+LEADS_OVERLAP_DAYS = 7  # later fetches re-read a week, for documents indexed late
+
+
+def run_leads_update(
+    provider: LeadsProvider | None,
+    store: PriceStore,
+    searches: list[tuple[str, str, LeadSearch]],
+    today: date,
+    now: datetime,
+) -> UpdateReport:
+    """Federal Register documents for each red line's `leads` searches; one fetch-log row per stock "<T> leads".
+    A failure is logged, never raised, and keeps what is stored."""
+    results: list[UpdateResult] = []
+    if provider is None:
+        return UpdateReport(results)
+    by_ticker: dict[str, list[tuple[str, LeadSearch]]] = {}
+    for tk, line, s in searches:
+        by_ticker.setdefault(tk, []).append((line, s))
+    for tk, items in by_ticker.items():
+        found, errors = 0, []
+        for line, s in items:
+            latest = store.latest_lead_date(tk, line)
+            since = (
+                today - timedelta(days=LEADS_LOOKBACK_DAYS)
+                if latest is None
+                else latest - timedelta(days=LEADS_OVERLAP_DAYS)
+            )
+            try:
+                docs = provider.search(s, since)
+            except Exception as e:  # noqa: BLE001 - one search must not stop the rest
+                errors.append(f"{type(e).__name__}: {e}")
+                continue
+            store.save_leads(tk, line, docs, found=today)
+            found += len(docs)
+        message = f"{found} documents in {len(items)} searches"
+        if errors:
+            message += f"; {len(errors)} failed ({errors[0]})"
+        _record(store, results, UpdateResult(f"{tk} leads", not errors, found, message), now)
+    return UpdateReport(results)
+
+
+def default_leads_provider() -> LeadsProvider:
+    return FederalRegister()
+
+
 def default_sentiment_providers() -> tuple[SentimentProvider, SupplyProvider]:
     return YahooSentiment(), LlamaSupply()
 
@@ -362,8 +409,17 @@ def main() -> None:
     crowd, supply = default_sentiment_providers()
     senti = run_sentiment_update(crowd, store, redline_tickers, today, datetime.now())
     coins = run_supply_update(supply, store, redline_coins(settings.research_dir), datetime.now())
+    leads = run_leads_update(
+        default_leads_provider(), store, lead_searches(settings.research_dir), today, datetime.now()
+    )
     report = UpdateReport(
-        report.results + events.results + facts.results + insider.results + senti.results + coins.results
+        report.results
+        + events.results
+        + facts.results
+        + insider.results
+        + senti.results
+        + coins.results
+        + leads.results
     )
     record_account_snapshot(store, book)
     for r in report.results:

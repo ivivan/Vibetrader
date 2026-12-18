@@ -131,6 +131,20 @@ class Sentiment:
     eps_30d: float | None = None  # the same average 30 days ago
 
 
+@dataclass(frozen=True)
+class LeadDoc:
+    """A Federal Register document matched by a red line's `leads` search."""
+
+    number: str  # Federal Register document number, e.g. 2026-25001
+    date: datetime.date  # publication date
+    type: str  # Rule, Proposed Rule, Notice, Presidential Document, ...
+    agencies: str  # names joined by "、"
+    title: str
+    abstract: str | None
+    url: str
+    found: datetime.date | None = None  # the update that first fetched it
+
+
 class LedgerError(Exception):
     def __init__(self, row: int | None, message: str):
         self.row = row

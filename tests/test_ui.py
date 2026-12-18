@@ -447,3 +447,35 @@ def test_risk_page_before_first_update_says_no_prices(tmp_path, monkeypatch):
     at = AppTest.from_file(str(UI / "views" / "risk.py")).run(timeout=30)
     assert not at.exception
     assert [i.value for i in at.info] == ["还没有价格数据。打开「数据状态」页，点击「更新价格」。"]
+
+
+def test_redlines_tab_shows_leads(populated, research, tmp_path):
+    from vibetrader.models import LeadDoc
+    from vibetrader.store.sqlite import PriceStore
+
+    (research / "AAPL").mkdir()
+    (research / "AAPL" / "redlines.yaml").write_text(
+        "thesis_broken:\n  - text: 核心产品被禁售\n    status: {state: ok, checked: 2026-12-10, note: 没有}\n",
+        encoding="utf-8",
+    )
+    store = PriceStore(Settings(tmp_path).db_path)
+    new = LeadDoc(
+        "n1",
+        date(2026, 12, 12),
+        "Proposed Rule",
+        "Food and Drug Administration",
+        "新规则",
+        None,
+        "https://fr/n1",
+    )
+    old = LeadDoc(
+        "o1", date(2026, 12, 1), "Notice", "Food and Drug Administration", "旧通知", None, "https://fr/o1"
+    )
+    store.save_leads("AAPL", "核心产品被禁售", [new, old])
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    text = _markdown(at)
+    assert "新线索（1）" in text
+    assert "2026-12-12 · 规则提案 · Food and Drug Administration：[新规则](https://fr/n1)" in text
+    assert [e.label for e in at.expander if e.label.startswith("以前的线索")] == ["以前的线索（1）"]
+    assert "[旧通知](https://fr/o1)" in text

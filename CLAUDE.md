@@ -126,6 +126,14 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   snapshot a day (table `sentiment`, fetch-log `"<T> sentiment"`); coins named by any `stablecoin_supply` line get
   their history (table `series`, fetch-log `"<COIN> supply"`). Tests pass
   `sentiment=(FakeSentiment(...), FakeSupply(...))` to `Service`; real providers are used only when `provider` is None.
+- **Federal Register leads** (step 7 batch 2, `market/fedreg.py`, design
+  `docs/superpowers/specs/2026-12-18-federal-register-leads-design.md`): a written red line may carry
+  `leads: [{source: federal_register, terms: [...], agencies: [...]}]` (written lines only; any term matches; a term
+  with a space is a quoted phrase). Each update searches the Federal Register (no key; only terms and agency slugs are
+  sent): 90 days back the first time per (ticker, line text), then from the newest stored lead − 7 days; table `leads`,
+  fetch-log `"<T> leads"`. A lead published or first fetched after the line's `checked` date is new: the line shows 待复核 and "有 N 条新线索",
+  总览 论文 gets `· 线索 N`, `--changes` section 6 lists them. Leads never change a state or the holding verdict.
+  Tests pass `leads=FakeLeads(...)` to `Service`. SEC full-text search and court records were skipped (owner, 2026-12-18).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design

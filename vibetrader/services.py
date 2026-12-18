@@ -38,13 +38,15 @@ from vibetrader.ledger.holdings import (
 from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
+from vibetrader.market.fedreg import LeadsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
-from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
+from vibetrader.redlines.checks import Inputs, LineResult, check_line, new_lead_count, summary
 from vibetrader.redlines.params import (
     RedLinesError,
     RedLinesFile,
+    lead_searches,
     list_redline_tickers,
     load_redlines,
     redline_coins,
@@ -55,19 +57,24 @@ from vibetrader.update import (
     SEC_SETUP_MESSAGE,
     UpdateReport,
     default_event_providers,
+    default_leads_provider,
     default_sentiment_providers,
     event_tickers,
     record_account_snapshot,
     run_events_update,
     run_facts_update,
     run_insider_update,
+    run_leads_update,
     run_sentiment_update,
     run_supply_update,
     run_update,
     tickers_to_update,
 )
 from vibetrader.valuation import briefing
-from vibetrader.valuation.briefing import ChangesView
+from vibetrader.valuation.briefing import (
+    ChangesView,
+    lead_type,  # noqa: F401 - re-exported for ui/
+)
 from vibetrader.valuation.engine import Check, ValuationResult, evaluate, fix_share_scale
 from vibetrader.valuation.flip import flip_test
 from vibetrader.valuation.models import MODELS
@@ -228,6 +235,8 @@ def _status_kind(name: str) -> str:
         return "sentiment"
     if name.endswith(" supply"):
         return "supply"
+    if name.endswith(" leads"):
+        return "leads"
     if name.endswith(" filings"):
         return "filings"
     return "prices"
@@ -241,6 +250,7 @@ class Service:
         today: Callable[[], date] = date.today,
         events: tuple[EarningsProvider, FilingsProvider | None] | None = None,
         sentiment: tuple[SentimentProvider | None, SupplyProvider | None] | None = None,
+        leads: LeadsProvider | None = None,
     ):
         self.settings = settings
         self.provider = provider
@@ -248,6 +258,7 @@ class Service:
         self.events = events  # None: Yahoo earnings + SEC filings when a contact is configured
         # None: Yahoo + DefiLlama, but only on a real run (no price provider given); tests pass fakes
         self.sentiment = sentiment
+        self.leads = leads  # None: the Federal Register, but only on a real run (like sentiment)
         self.store = PriceStore(settings.db_path)
 
     # --- inputs -------------------------------------------------------------------------------------------
@@ -517,9 +528,18 @@ class Service:
         crowd, supply = self.sentiment or (default_sentiment_providers() if real else (None, None))
         senti = run_sentiment_update(crowd, self.store, self.redline_tickers(), today, datetime.now())
         coins = run_supply_update(supply, self.store, self.redline_coins(), datetime.now())
+        finder = self.leads or (default_leads_provider() if real else None)
+        searches = lead_searches(self.settings.research_dir)
+        leads = run_leads_update(finder, self.store, searches, today, datetime.now())
         record_account_snapshot(self.store, self._raw_book())
         return UpdateReport(
-            report.results + events.results + facts.results + insider.results + senti.results + coins.results
+            report.results
+            + events.results
+            + facts.results
+            + insider.results
+            + senti.results
+            + coins.results
+            + leads.results
         )
 
     # --- valuation ----------------------------------------------------------------------------------------
@@ -735,6 +755,7 @@ class Service:
             insider_fetched=self.store.last_ok_fetch(f"{tk} insider") is not None,
             sentiment=self.store.latest_sentiment(tk),
             supply={c: self.store.get_series(f"{c} supply") for c in self.redline_coins()},
+            leads=self.store.get_leads(tk),
         )
 
     def redlines(self, ticker: str) -> RedLinesView | None:
@@ -784,7 +805,11 @@ class Service:
             return {"overheat": NO_REDLINES, "thesis": NO_REDLINES}, None, None
         if v.error:
             return {"overheat": BAD_FILE, "thesis": BAD_FILE}, f"{tk} 的红线文件有误：{v.error}", v
-        return {"overheat": summary(v.overheat), "thesis": summary(v.thesis_broken)}, None, v
+        thesis = summary(v.thesis_broken)
+        n = new_lead_count([*v.overheat, *v.thesis_broken])
+        if n:
+            thesis += f" · 线索 {n}"
+        return {"overheat": summary(v.overheat), "thesis": thesis}, None, v
 
     # --- risk board -------------------------------------------------------------------------------------------
     def risk(self) -> RiskView:
@@ -1025,6 +1050,7 @@ class Service:
             facts_note=view.facts_note,
             redlines=(rl := self._redlines_file(tk))[0],
             redlines_error=rl[1],
+            leads=self.store.get_leads(tk),
         )
 
     def filing_text(self, ticker: str, accession: str) -> tuple[Path, list[tuple[str, int]]]:

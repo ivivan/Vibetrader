@@ -3,8 +3,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from vibetrader.models import Fact, InsiderTrade, Sentiment
-from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
+from vibetrader.models import Fact, InsiderTrade, LeadDoc, Sentiment
+from vibetrader.redlines.checks import Inputs, LineResult, check_line, new_lead_count, summary
 from vibetrader.redlines.params import LineStatus, RedLine
 from vibetrader.store.sqlite import INSIDER_COLUMNS
 
@@ -408,3 +408,46 @@ def test_estimate_cuts_loss_maker_deeper_loss_is_a_drop():
 def test_estimate_cuts_flat_average_reads_zero_not_minus_zero():
     r = run("estimate_cuts", CUTS, sentiment=senti(eps_now=1.9699, eps_30d=1.97))
     assert "（+0.0%）" in r.message
+
+
+def lead(day: date, number: str = "") -> LeadDoc:
+    return LeadDoc(
+        number or f"n-{day}", day, "Rule", "Nuclear Regulatory Commission", "标题", None, "https://fr/x"
+    )
+
+
+WRITTEN = RedLine("NRC 挫折", None, {}, LineStatus("ok", date(2026, 12, 10), "无"))
+
+
+def test_written_line_new_leads_mark_review_due():
+    x = inputs(leads={"NRC 挫折": [lead(date(2026, 12, 12)), lead(date(2026, 12, 1))]})
+    r = check_line(WRITTEN, x)
+    assert r.state == "ok" and r.review_due and r.new_leads == 1 and len(r.leads) == 2
+    assert r.message == "2026-12-10 核查：无；有 1 条新线索。"
+    assert new_lead_count([r, r]) == 2
+
+
+def test_leads_on_checked_day_are_not_new():
+    r = check_line(WRITTEN, inputs(leads={"NRC 挫折": [lead(date(2026, 12, 10))]}))
+    assert r.new_leads == 0 and not r.review_due and r.message == "2026-12-10 核查：无"
+
+
+def test_unchecked_line_all_leads_new():
+    line = RedLine("NRC 挫折", None, {}, None)
+    r = check_line(line, inputs(leads={"NRC 挫折": [lead(date(2026, 12, 12)), lead(date(2026, 12, 1))]}))
+    assert r.state == "unknown" and r.review_due and r.new_leads == 2
+
+
+def test_automatic_check_ignores_leads():
+    line = RedLine("NRC 挫折", "share_growth", {"max": 0.1})
+    r = check_line(line, inputs(leads={"NRC 挫折": [lead(date(2026, 12, 12))]}))
+    assert r.new_leads == 0 and r.leads == ()
+
+
+def test_lead_fetched_after_check_is_new_even_if_published_before():
+    import dataclasses
+
+    late = dataclasses.replace(lead(date(2026, 12, 8)), found=date(2026, 12, 11))  # overlap / backfill
+    seen = dataclasses.replace(lead(date(2026, 12, 7)), found=date(2026, 12, 10))  # fetched on the check day
+    r = check_line(WRITTEN, inputs(leads={"NRC 挫折": [late, seen]}))
+    assert r.new_leads == 1 and r.review_due and r.leads[0] == late

@@ -7,14 +7,15 @@ session (and the owner) to work from. Local data only, no network.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 import pandas as pd
 
 from vibetrader.config import BENCHMARKS, MARKET_SERIES, YIELD_SERIES
 from vibetrader.market.events import earnings_timing
-from vibetrader.models import Fact
+from vibetrader.models import Fact, LeadDoc
+from vibetrader.redlines.checks import is_new
 from vibetrader.redlines.params import RedLinesFile
 from vibetrader.valuation.engine import ValuationResult
 from vibetrader.valuation.params import SCENARIOS, ValuationFile
@@ -237,6 +238,14 @@ class ChangesView:
         None  # research/<T>/redlines.yaml; its written lines need a status each update
     )
     redlines_error: str | None = None  # the file exists but cannot be read
+    leads: dict[str, list[LeadDoc]] = field(default_factory=dict)  # line text → stored leads, newest first
+
+
+TYPE_ZH = {"Rule": "规则", "Proposed Rule": "规则提案", "Notice": "通知", "Presidential Document": "总统文件"}
+
+
+def lead_type(kind: str) -> str:
+    return TYPE_ZH.get(kind, kind)
 
 
 def _position(r: ValuationResult) -> str:
@@ -330,6 +339,11 @@ def render_briefing(v: ChangesView) -> str:
             s = line.status
             done = f"（上次核查：{s.checked}，{s.note}）" if s else "（尚未核查）"
             out.append(f"- [ ] {line.text}{done}")
+            for d in v.leads.get(line.text, []):
+                if is_new(d, s):
+                    out.append(
+                        f"  - 新线索：{d.date} {lead_type(d.type)} · {d.agencies}：[{d.title}]({d.url})"
+                    )
         out += [f"- [ ] 观察：{w}" for w in v.redlines.watch]
         if not written and not v.redlines.watch:
             out.append("红线文件里没有需要人工核查的文字红线或观察项。")
