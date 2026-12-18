@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS insider_trades(ticker TEXT, accession TEXT, line INTE
 CREATE TABLE IF NOT EXISTS insider_parsed(accession TEXT, ticker TEXT, at TEXT, PRIMARY KEY(accession, ticker));
 CREATE TABLE IF NOT EXISTS sentiment(ticker TEXT, date TEXT, target_mean REAL, target_high REAL, target_low REAL,
     analysts INTEGER, short_pct REAL, short_date TEXT, revisions_up INTEGER, revisions_down INTEGER,
-    PRIMARY KEY(ticker, date));
+    eps_now REAL, eps_30d REAL, PRIMARY KEY(ticker, date));
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
@@ -62,6 +62,11 @@ class PriceStore:
                     "INSERT OR IGNORE INTO insider_parsed SELECT accession, ticker, at FROM insider_parsed_old"
                 )
                 c.execute("DROP TABLE insider_parsed_old")
+            # Upgrade: sentiment rows gained next year's average EPS estimate (today, 30 days ago).
+            have = {r[1] for r in c.execute("PRAGMA table_info(sentiment)")}
+            for col in ("eps_now", "eps_30d"):
+                if col not in have:
+                    c.execute(f"ALTER TABLE sentiment ADD COLUMN {col} REAL")
 
     @contextmanager
     def _conn(self):
@@ -314,7 +319,9 @@ class PriceStore:
         iso = lambda d: None if d is None else d.isoformat()
         with self._conn() as c:
             c.execute(
-                "INSERT OR REPLACE INTO sentiment VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO sentiment(ticker, date, target_mean, target_high, target_low, analysts, "
+                "short_pct, short_date, revisions_up, revisions_down, eps_now, eps_30d) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     s.ticker,
                     s.date.isoformat(),
@@ -326,18 +333,25 @@ class PriceStore:
                     iso(s.short_date),
                     s.revisions_up,
                     s.revisions_down,
+                    s.eps_now,
+                    s.eps_30d,
                 ),
             )
 
     def latest_sentiment(self, ticker: str) -> Sentiment | None:
         with self._conn() as c:
             r = c.execute(
-                "SELECT * FROM sentiment WHERE ticker = ? ORDER BY date DESC LIMIT 1", (ticker,)
+                "SELECT ticker, date, target_mean, target_high, target_low, analysts, short_pct, short_date, "
+                "revisions_up, revisions_down, eps_now, eps_30d FROM sentiment WHERE ticker = ? "
+                "ORDER BY date DESC LIMIT 1",
+                (ticker,),
             ).fetchone()
         if r is None:
             return None
         day = lambda v: None if v is None else date.fromisoformat(v)
-        return Sentiment(r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5], r[6], day(r[7]), r[8], r[9])
+        return Sentiment(
+            r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5], r[6], day(r[7]), r[8], r[9], r[10], r[11]
+        )
 
     def save_series(self, name: str, points: list[tuple[date, float]]) -> None:
         with self._conn() as c:

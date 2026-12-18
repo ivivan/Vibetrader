@@ -14,8 +14,8 @@ thesis_broken:
   status: {state: ok, checked: 2026-12-17, note: "CLARITY 法案仍卡在收益条款上，5 月的妥协文本是限制而不是允许平台支付被动收益；没有放开的立法"}
 - text: Coinbase 合作协议重谈，Circle 保留的比例明显下降
   status: {state: ok, checked: 2026-12-17, note: "协议已于 2026 年 8 月按原条款自动续约至 2029 年，经济条款不变，只新增了 Coinbase 未达标时的补救条款"}
-- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次
-  check: {type: estimate_cuts, ratio: 2.0}
+- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次，且平均预测下降至少 3%
+  check: {type: estimate_cuts, ratio: 2.0, min_drop: 0.03}
 watch:
 - USDC 流通量（Circle 透明度页面每周公布）：12 月上旬约 $683 亿；估值基准为 2027 年均 $750 亿，熊市 $610 亿
 - 储备收益率与 3 个月美债收益率：美联储 2027 年先加后降的路径

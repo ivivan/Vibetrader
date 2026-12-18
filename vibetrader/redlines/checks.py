@@ -219,10 +219,19 @@ def _estimate_cuts(f: dict, x: Inputs) -> tuple[State, str]:
     if s.revisions_up is None or s.revisions_down is None:
         return "unknown", "缺少盈利预测修订数据。"
     up, down = s.revisions_up, s.revisions_down
-    state: State = "hit" if down >= 3 and down >= f["ratio"] * up else "near" if down > up else "ok"
+    counted = down >= 3 and down >= f["ratio"] * up
+    known = s.eps_now is not None and s.eps_30d is not None and abs(s.eps_30d) >= 0.01
+    drop = (s.eps_30d - s.eps_now) / abs(s.eps_30d) if known else None  # loss-makers: a deeper loss is a drop
+    sized = drop is not None and drop >= f["min_drop"]
+    state: State = "hit" if counted and sized else "near" if down > up or counted else "ok"
+    if drop is not None:
+        change = round(-drop, 3) + 0.0  # + 0.0 turns −0.0 into 0.0
+        size = f"平均预测 {s.eps_30d:.2f} → {s.eps_now:.2f}（{change:+.1%}）"
+    else:
+        size = "缺少平均预测数据，无法判断下调幅度"
     return state, (
-        f"截至 {s.date}，近 30 天分析师对下一财年盈利预测上调 {up} 次、下调 {down} 次"
-        f"（红线：下调达到上调的 {f['ratio']:g} 倍且至少 3 次）。"
+        f"截至 {s.date}，近 30 天分析师对下一财年盈利预测上调 {up} 次、下调 {down} 次，{size}"
+        f"（红线：下调达到上调的 {f['ratio']:g} 倍且至少 3 次，且平均预测下降至少 {f['min_drop']:.0%}）。"
     )
 
 

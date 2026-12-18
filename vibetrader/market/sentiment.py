@@ -34,14 +34,23 @@ def _epoch_day(v: object) -> date | None:
 
 
 def parse_yahoo(
-    ticker: str, day: date, targets: dict | None, info: dict | None, revisions: pd.DataFrame | None
+    ticker: str,
+    day: date,
+    targets: dict | None,
+    info: dict | None,
+    revisions: pd.DataFrame | None,
+    trend: pd.DataFrame | None = None,
 ) -> Sentiment:
-    """One day's snapshot. Missing pieces stay None; next fiscal year (+1y) revisions over 30 days."""
+    """One day's snapshot. Missing pieces stay None; next fiscal year (+1y) revisions and average EPS estimate
+    (today and 30 days ago)."""
     targets, info = targets or {}, info or {}
-    up = down = None
+    up = down = eps_now = eps_30d = None
     if revisions is not None and not revisions.empty and "+1y" in revisions.index:
         row = revisions.loc["+1y"]
         up, down = _num(row.get("upLast30days")), _num(row.get("downLast30days"))
+    if trend is not None and not trend.empty and "+1y" in trend.index:
+        row = trend.loc["+1y"]
+        eps_now, eps_30d = _num(row.get("current")), _num(row.get("30daysAgo"))
     analysts = _num(info.get("numberOfAnalystOpinions"))
     return Sentiment(
         ticker=ticker.upper(),
@@ -54,6 +63,8 @@ def parse_yahoo(
         short_date=_epoch_day(info.get("dateShortInterest")),
         revisions_up=None if up is None else int(up),
         revisions_down=None if down is None else int(down),
+        eps_now=eps_now,
+        eps_30d=eps_30d,
     )
 
 
@@ -90,7 +101,7 @@ class YahooSentiment:
         import yfinance as yf
 
         t = yf.Ticker(ticker)
-        return parse_yahoo(ticker, day, t.analyst_price_targets, t.info, t.eps_revisions)
+        return parse_yahoo(ticker, day, t.analyst_price_targets, t.info, t.eps_revisions, t.eps_trend)
 
 
 class LlamaSupply:

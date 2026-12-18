@@ -12,8 +12,8 @@ thesis_broken:
   status: {state: ok, checked: 2026-12-17, note: "未取消：联邦与 Westinghouse 的 800 亿美元新建计划仍在推进，Santee Cooper 计划续建 V.C. Summer 两台机组；尚无确定的新合同"}
 - text: Cigar Lake 或 McArthur River 出现重大停产
   status: {state: ok, checked: 2026-12-17, note: "没有重大停产；第二季度后 Cigar Lake 曾短暂停产两周左右，McArthur River 的冻结工程延误仍未解决"}
-- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次
-  check: {type: estimate_cuts, ratio: 2.0}
+- text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次，且平均预测下降至少 3%
+  check: {type: estimate_cuts, ratio: 2.0, min_drop: 0.03}
 watch:
 - 2027 年 2 月 12 日财报：2026 年全年调整后 EBITDA（估计约 17.6 亿加元）与 2027 年交付量、实现价格、Westinghouse 份额指引
 - 铀现货（11 月约 90 美元/磅）与长期价格（约 96–99 美元/磅）

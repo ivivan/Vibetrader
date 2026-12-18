@@ -35,6 +35,8 @@ def snap(**kw) -> Sentiment:
         "short_date": date(2026, 11, 28),
         "revisions_up": 4,
         "revisions_down": 20,
+        "eps_now": 2.90,
+        "eps_30d": 2.93,
     }
     base.update(kw)
     return Sentiment(**base)
@@ -54,6 +56,33 @@ def test_parse_yahoo():
     assert s.ticker == "HOOD" and s.target_mean == 119.3 and s.analysts == 24
     assert s.short_pct == 0.052 and s.short_date == date(2026, 11, 30)
     assert (s.revisions_up, s.revisions_down) == (1, 3)  # next fiscal year
+    assert (s.eps_now, s.eps_30d) == (None, None)  # no trend given
+
+
+def test_parse_yahoo_reads_next_year_trend():
+    trend = pd.DataFrame(
+        {"current": [2.08, 2.8995], "30daysAgo": [2.09, 2.9265]}, index=pd.Index(["0y", "+1y"], name="period")
+    )
+    s = parse_yahoo("HOOD", DAY, None, None, None, trend)
+    assert (s.eps_now, s.eps_30d) == (2.8995, 2.9265)
+
+
+def test_store_adds_eps_columns_to_an_old_table(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "market.db"
+    with sqlite3.connect(db) as c:
+        c.execute(
+            "CREATE TABLE sentiment(ticker TEXT, date TEXT, target_mean REAL, target_high REAL, target_low REAL, "
+            "analysts INTEGER, short_pct REAL, short_date TEXT, revisions_up INTEGER, revisions_down INTEGER, "
+            "PRIMARY KEY(ticker, date))"
+        )
+        c.execute("INSERT INTO sentiment VALUES ('HOOD','2026-12-15',119.3,170,59,24,0.052,NULL,1,4)")
+    store = PriceStore(db)
+    old = store.latest_sentiment("HOOD")
+    assert old.revisions_down == 4 and old.eps_now is None and old.eps_30d is None
+    store.save_sentiment(snap())
+    assert store.latest_sentiment("HOOD") == snap()
 
 
 def test_parse_yahoo_missing_pieces_are_none():

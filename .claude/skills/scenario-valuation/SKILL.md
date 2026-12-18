@@ -315,7 +315,7 @@ watch:
   - 需要跟踪但不构成红线的事项
 ```
 
-- 自动检验只能用这九种：`price_above_value`（scenario）、`hot_momentum`（rsi、above_ma200）、`share_growth`（max）、`revenue_growth`（min、quarters，默认 2）、`cash_runway`（min_years）、`insider_selling`（min_usd、days，默认 90、最多 90；只计非 10b5-1 计划的公开市场卖出）、`crowd_optimism`（above_target，默认 0；max_short，默认 0.02；过热线：股价超过分析师平均目标价且做空少）、`estimate_cuts`（ratio，默认 2；论文线：近 30 天下一财年盈利预测下调远多于上调）、`stablecoin_supply`（coin、min 必填，days 默认 90；论文线：稳定币流通量持续低于下限）。“接近”的规则写在代码里，文件里不填。
+- 自动检验只能用这九种：`price_above_value`（scenario）、`hot_momentum`（rsi、above_ma200）、`share_growth`（max）、`revenue_growth`（min、quarters，默认 2）、`cash_runway`（min_years）、`insider_selling`（min_usd、days，默认 90、最多 90；只计非 10b5-1 计划的公开市场卖出）、`crowd_optimism`（above_target，默认 0；max_short，默认 0.02；过热线：股价超过分析师平均目标价且做空少）、`estimate_cuts`（ratio，默认 2；min_drop，默认 0.03；论文线：近 30 天下一财年盈利预测下调远多于上调，且平均预测下降至少 3%；只有次数够、幅度不够时显示“接近”）、`stablecoin_supply`（coin、min 必填，days 默认 90；论文线：稳定币流通量持续低于下限）。“接近”的规则写在代码里，文件里不填。
 - 过热线通常用 `price_above_value`（bull）和 `hot_momentum`（70、0.5）。论文破裂线优先用能自动检验的；其余写成文字红线，要具体、可验证、有时间点。
 - 外国公司（NOK、CCJ、NTDOY 等）没有 SEC 财报数据和 Form 4：只写价格类检验和文字红线。
 - 阈值按公司情况定：例如内部人士卖出的金额要相对公司市值和过去的卖出规模来定，写在提案理由里。

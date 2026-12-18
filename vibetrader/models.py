@@ -127,6 +127,8 @@ class Sentiment:
     short_date: datetime.date | None  # the exchange's short-interest date
     revisions_up: int | None  # next fiscal year's estimate raised, last 30 days
     revisions_down: int | None
+    eps_now: float | None = None  # next fiscal year's average EPS estimate, today
+    eps_30d: float | None = None  # the same average 30 days ago
 
 
 class LedgerError(Exception):

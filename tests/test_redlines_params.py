@@ -163,7 +163,7 @@ def test_sentiment_and_supply_checks_load(tmp_path):
     rf = load_redlines(write(tmp_path, text))
     crowd, cuts, supply = rf.thesis_broken[-3:]
     assert crowd.fields == {"above_target": 0.0, "max_short": 0.02}
-    assert cuts.fields == {"ratio": 3.0}
+    assert cuts.fields == {"ratio": 3.0, "min_drop": 0.03}
     assert supply.fields == {"coin": "USDC", "min": 60e9, "days": 90}
 
 
