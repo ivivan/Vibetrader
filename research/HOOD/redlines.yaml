@@ -13,7 +13,7 @@ thesis_broken:
 - text: 净存入资金连续两个季度年化增长低于 5%
   status: {state: ok, checked: 2026-12-17, note: "截至 11 月的 12 个月净存入 824 亿美元，年化增长 25%；11 月单月 90 亿美元（10 月 151 亿美元）"}
 - text: 预测市场业务被监管禁止或大幅限制
-  status: {state: near, checked: 2026-12-17, note: "路易斯安那州法院 11 月 12 日发出临时禁令，点名 Robinhood 等 31 家平台；案件已转到联邦法院并合并，联邦法官驳回各方临时禁令申请，初步禁令听证约在 2027 年 1–2 月；约 11 个州起诉预测市场平台。没有全国性禁令"}
+  status: {state: near, checked: 2026-12-18, note: "联邦层面在放宽：CFTC 12 月 9 日最终规则（2027 年 2 月 8 日生效）把按类别禁止改为逐个合约审查，明确不禁止体育类合约，选举类不在审查范围；10 月 19 日提案把体育、政治等事件合约明确列为掉期，加强联邦管辖、对抗州法。风险仍在州：路易斯安那联邦案（QCX v. Murrill）初步禁令听证约在 2027 年 1–2 月，约 11 个州起诉预测市场平台。没有全国性禁令"}
   leads: [{source: federal_register, terms: [prediction market, event contracts], agencies: [commodity-futures-trading-commission]}]
 - text: 近 30 天分析师下调下一财年盈利预测的次数达到上调的 2 倍且至少 3 次，且平均预测下降至少 3%
   check: {type: estimate_cuts, ratio: 2.0, min_drop: 0.03}

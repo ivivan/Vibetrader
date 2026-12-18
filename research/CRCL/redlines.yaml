@@ -11,7 +11,7 @@ thesis_broken:
 - text: USDC 流通量跌破 $600 亿并持续一个季度（90 天每天都低于）
   check: {type: stablecoin_supply, coin: USDC, min: 60B, days: 90}
 - text: 监管允许交易平台向稳定币持有人支付收益，导致渠道分成大幅上升
-  status: {state: ok, checked: 2026-12-17, note: "CLARITY 法案仍卡在收益条款上，5 月的妥协文本是限制而不是允许平台支付被动收益；没有放开的立法"}
+  status: {state: ok, checked: 2026-12-18, note: "没有新放开：CLARITY 法案仍卡在收益条款上；OCC 10 月 23 日《GENIUS 法案》最终规则（2027 年 1 月 18 日生效）删除了原提案中“发行方与关联方或相关第三方的交易推定违反收益禁令”的条款，只保留反规避权力，等于没有堵住平台奖励、也没有新允许。渠道分成仍按现有协议，估值已按 70% 左右计入"}
   leads: [{source: federal_register, terms: [payment stablecoin, GENIUS Act], agencies: [treasury-department, comptroller-of-the-currency, federal-reserve-system]}]
 - text: Coinbase 合作协议重谈，Circle 保留的比例明显下降
   status: {state: ok, checked: 2026-12-17, note: "协议已于 2026 年 8 月按原条款自动续约至 2029 年，经济条款不变，只新增了 Coinbase 未达标时的补救条款"}
