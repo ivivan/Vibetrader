@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from vibetrader.models import EarningsEvent, Fact, Filing, InsiderTrade, Sentiment, Split
+from vibetrader.models import EarningsEvent, Fact, Filing, InsiderTrade, LeadDoc, Sentiment, Split
 
 EARNINGS_COLUMNS = ["ticker", "when", "eps_estimate", "eps_reported", "surprise_pct"]
 INSIDER_COLUMNS = [f for f in InsiderTrade.__dataclass_fields__]
@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS insider_parsed(accession TEXT, ticker TEXT, at TEXT, 
 CREATE TABLE IF NOT EXISTS sentiment(ticker TEXT, date TEXT, target_mean REAL, target_high REAL, target_low REAL,
     analysts INTEGER, short_pct REAL, short_date TEXT, revisions_up INTEGER, revisions_down INTEGER,
     eps_now REAL, eps_30d REAL, PRIMARY KEY(ticker, date));
+CREATE TABLE IF NOT EXISTS leads(ticker TEXT, line TEXT, number TEXT, date TEXT, type TEXT, agencies TEXT,
+    title TEXT, abstract TEXT, url TEXT, PRIMARY KEY(ticker, line, number));
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 """
@@ -352,6 +354,49 @@ class PriceStore:
         return Sentiment(
             r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5], r[6], day(r[7]), r[8], r[9], r[10], r[11]
         )
+
+    def save_leads(self, ticker: str, line: str, docs: list[LeadDoc]) -> None:
+        """Keyed by (ticker, line text, document number): a document seen again replaces its row."""
+        with self._conn() as c:
+            c.executemany(
+                "INSERT OR REPLACE INTO leads VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        ticker,
+                        line,
+                        d.number,
+                        d.date.isoformat(),
+                        d.type,
+                        d.agencies,
+                        d.title,
+                        d.abstract,
+                        d.url,
+                    )
+                    for d in docs
+                ],
+            )
+
+    def get_leads(self, ticker: str) -> dict[str, list[LeadDoc]]:
+        """Line text → stored documents, newest first."""
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT line, number, date, type, agencies, title, abstract, url FROM leads WHERE ticker = ? "
+                "ORDER BY date DESC, number DESC",
+                (ticker,),
+            ).fetchall()
+        out: dict[str, list[LeadDoc]] = {}
+        for line, number, d, kind, agencies, title, abstract, url in rows:
+            out.setdefault(line, []).append(
+                LeadDoc(number, date.fromisoformat(d), kind, agencies, title, abstract, url)
+            )
+        return out
+
+    def latest_lead_date(self, ticker: str, line: str) -> date | None:
+        with self._conn() as c:
+            (d,) = c.execute(
+                "SELECT MAX(date) FROM leads WHERE ticker = ? AND line = ?", (ticker, line)
+            ).fetchone()
+        return None if d is None else date.fromisoformat(d)
 
     def save_series(self, name: str, points: list[tuple[date, float]]) -> None:
         with self._conn() as c:

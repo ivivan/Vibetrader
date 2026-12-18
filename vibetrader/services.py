@@ -38,6 +38,7 @@ from vibetrader.ledger.holdings import (
 from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
+from vibetrader.market.fedreg import LeadsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
@@ -45,6 +46,7 @@ from vibetrader.redlines.checks import Inputs, LineResult, check_line, summary
 from vibetrader.redlines.params import (
     RedLinesError,
     RedLinesFile,
+    lead_searches,
     list_redline_tickers,
     load_redlines,
     redline_coins,
@@ -55,12 +57,14 @@ from vibetrader.update import (
     SEC_SETUP_MESSAGE,
     UpdateReport,
     default_event_providers,
+    default_leads_provider,
     default_sentiment_providers,
     event_tickers,
     record_account_snapshot,
     run_events_update,
     run_facts_update,
     run_insider_update,
+    run_leads_update,
     run_sentiment_update,
     run_supply_update,
     run_update,
@@ -228,6 +232,8 @@ def _status_kind(name: str) -> str:
         return "sentiment"
     if name.endswith(" supply"):
         return "supply"
+    if name.endswith(" leads"):
+        return "leads"
     if name.endswith(" filings"):
         return "filings"
     return "prices"
@@ -241,6 +247,7 @@ class Service:
         today: Callable[[], date] = date.today,
         events: tuple[EarningsProvider, FilingsProvider | None] | None = None,
         sentiment: tuple[SentimentProvider | None, SupplyProvider | None] | None = None,
+        leads: LeadsProvider | None = None,
     ):
         self.settings = settings
         self.provider = provider
@@ -248,6 +255,7 @@ class Service:
         self.events = events  # None: Yahoo earnings + SEC filings when a contact is configured
         # None: Yahoo + DefiLlama, but only on a real run (no price provider given); tests pass fakes
         self.sentiment = sentiment
+        self.leads = leads  # None: the Federal Register, but only on a real run (like sentiment)
         self.store = PriceStore(settings.db_path)
 
     # --- inputs -------------------------------------------------------------------------------------------
@@ -517,9 +525,18 @@ class Service:
         crowd, supply = self.sentiment or (default_sentiment_providers() if real else (None, None))
         senti = run_sentiment_update(crowd, self.store, self.redline_tickers(), today, datetime.now())
         coins = run_supply_update(supply, self.store, self.redline_coins(), datetime.now())
+        finder = self.leads or (default_leads_provider() if real else None)
+        searches = lead_searches(self.settings.research_dir)
+        leads = run_leads_update(finder, self.store, searches, today, datetime.now())
         record_account_snapshot(self.store, self._raw_book())
         return UpdateReport(
-            report.results + events.results + facts.results + insider.results + senti.results + coins.results
+            report.results
+            + events.results
+            + facts.results
+            + insider.results
+            + senti.results
+            + coins.results
+            + leads.results
         )
 
     # --- valuation ----------------------------------------------------------------------------------------
