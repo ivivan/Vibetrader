@@ -134,6 +134,7 @@ class HolderAlert:
 
     accession: str
     text: str
+    filed: datetime.date | None = None  # SEC filing date: only recent filings count as news
 
 
 @dataclass(frozen=True)

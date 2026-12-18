@@ -62,5 +62,5 @@ def holder_alerts(rows: list[HolderRow]) -> tuple[HolderAlert, ...]:
             text = f"激进投资者：{f.filer}{held}（13D）"
         else:
             continue
-        out.append(HolderAlert(f.accession, text))
+        out.append(HolderAlert(f.accession, text, f.filed))
     return tuple(out)

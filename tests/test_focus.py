@@ -203,3 +203,17 @@ def test_no_holder_items_when_baseline_predates_feature():
     assert (
         compare([replace(S("NOK"), holder_alerts=(EXIT,))], [S("NOK")], {}) == []
     )  # baseline holder_alerts None
+
+
+def test_old_filing_is_not_news_when_a_stock_starts_being_tracked():
+    from datetime import date
+
+    old = HolderAlert("acc-old", EXIT.text, date(2026, 5, 6))
+    fresh = HolderAlert("acc-new", "机构减持：Vanguard 9.1% → 7.6%", date(2026, 12, 10))
+    out = compare(
+        [replace(S("NOK"), holder_alerts=(old, fresh))],
+        [replace(S("NOK"), holder_alerts=())],  # untracked before: nothing was known
+        {},
+        baseline_day=date(2026, 12, 17),
+    )
+    assert [texts(e) for e in out] == [[fresh.text]]  # filed months ago → not today's news

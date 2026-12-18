@@ -1283,3 +1283,18 @@ def test_service_holders_view(tmp_path):
     assert v.rows[0].event == "below5" and v.institutions.inst_count == 1500
     assert [a.accession for a in svc.holder_alerts("NVDA")] == ["b"]
     assert svc.holders("AMZN").rows == [] and svc.holders("AMZN").institutions is None
+
+
+def test_holder_alerts_carry_the_filing_date(tmp_path):
+    from vibetrader.models import HolderFiling
+
+    svc = make_research(tmp_path)
+    redlines(svc, "NVDA")
+    svc.store.save_holder_filing(
+        HolderFiling(
+            "NVDA", "a", "SCHEDULE 13D", date(2026, 11, 2), date(2026, 10, 30), "Elliott", 1e7, 6.2, True
+        ),
+        datetime(2026, 12, 18, 18),
+    )
+    [a] = svc.holder_alerts("NVDA")
+    assert a.filed == date(2026, 11, 2)

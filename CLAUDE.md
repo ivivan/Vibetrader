@@ -160,7 +160,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   `"<T> institutions"`; tests pass `institutions=FakeInstitutions(...)` (real Yahoo only when `provider` is None). Events
   (fixed): below 5% on a `/A`; ≥ 1 point lower than the same holder's previous filing; a new 13D or 13G → 13D; one per
   filing. They reach 今天要看的 when their accession is not in the previous snapshot (`focus_snapshots.holder_alerts`;
-  NULL = before this feature → nothing new). 个股 tab 机构持仓 (`Service.holders`).
+  NULL = before this feature → nothing new) and the filing was filed at most 14 days before that snapshot (old filings
+  parsed late, e.g. a newly red-lined stock, are not news). 个股 tab 机构持仓 (`Service.holders`).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design

@@ -818,7 +818,7 @@ class Service:
             for r in ne.itertuples()
             if r.days_to_earnings is not None and not pd.isna(r.days_to_earnings)
         }
-        entries = compare(live, rows, earnings, NO_MOVE)
+        entries = compare(live, rows, earnings, NO_MOVE, baseline)
         tracked = {
             *self._held(),
             *self._tracked(),

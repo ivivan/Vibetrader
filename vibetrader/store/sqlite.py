@@ -201,7 +201,17 @@ class PriceStore:
         def alerts(xs) -> str | None:
             if xs is None:
                 return None
-            return json.dumps([{"accession": a.accession, "text": a.text} for a in xs], ensure_ascii=False)
+            return json.dumps(
+                [
+                    {
+                        "accession": a.accession,
+                        "text": a.text,
+                        "filed": a.filed.isoformat() if a.filed else None,
+                    }
+                    for a in xs
+                ],
+                ensure_ascii=False,
+            )
 
         with self._conn() as c:
             c.execute("DELETE FROM focus_snapshots WHERE date = ?", (day.isoformat(),))
@@ -244,7 +254,14 @@ class PriceStore:
             return tuple(LineState(**x) for x in json.loads(text))
 
         def alerts(text: str | None) -> tuple[HolderAlert, ...] | None:
-            return None if text is None else tuple(HolderAlert(**x) for x in json.loads(text))
+            if text is None:
+                return None
+            return tuple(
+                HolderAlert(
+                    x["accession"], x["text"], date.fromisoformat(x["filed"]) if x.get("filed") else None
+                )
+                for x in json.loads(text)
+            )
 
         return date.fromisoformat(d), [
             StockState(t, bool(h), cl, b, w, rv, mv, lines(ls), alerts(ha))

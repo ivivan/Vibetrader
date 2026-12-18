@@ -7,6 +7,7 @@ Pure rules: live per-stock states against the previous market day's saved states
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 import pandas as pd
 
@@ -27,6 +28,7 @@ KIND_ZH = {
     "holders": "大股东申报",
     "institutions": "机构持仓",
 }
+HOLDER_NEWS_DAYS = 14  # a 13D/13G filed within this many days before the previous update is news
 STANDING = 8  # earnings: shown while it applies, not a change
 
 
@@ -105,7 +107,9 @@ def _earnings_item(e: tuple[int, str] | None) -> FocusItem | None:
     return FocusItem(STANDING, f"{when}发布财报" + (f"（{zh}）" if zh else ""))
 
 
-def _changes(now: StockState, b: StockState | None, no_move: str) -> list[FocusItem]:
+def _changes(
+    now: StockState, b: StockState | None, no_move: str, baseline_day: date | None = None
+) -> list[FocusItem]:
     if b is None:
         return [FocusItem(7, "新加入总览")]
     out: list[FocusItem] = []
@@ -118,7 +122,14 @@ def _changes(now: StockState, b: StockState | None, no_move: str) -> list[FocusI
         out += _line_items(b.lines or (), now.lines)
     if b.holder_alerts is not None:  # None: the previous update predates 机构持仓, so nothing counts as new
         known = {a.accession for a in b.holder_alerts}
-        out += [FocusItem(5, a.text) for a in now.holder_alerts or () if a.accession not in known]
+        # Only filings filed shortly before the previous update count as news: a stock that starts being tracked,
+        # or an SEC contact added later, parses months-old filings that must not read as today's events.
+        since = baseline_day - timedelta(days=HOLDER_NEWS_DAYS) if baseline_day else None
+        out += [
+            FocusItem(5, a.text)
+            for a in now.holder_alerts or ()
+            if a.accession not in known and (since is None or a.filed is None or a.filed >= since)
+        ]
     if now.held != b.held:
         out.append(FocusItem(7, "新买入" if now.held else "已不再持有"))
     elif now.review != b.review:
@@ -135,12 +146,13 @@ def compare(
     baseline: list[StockState] | None,
     earnings: dict[str, tuple[int, str]],
     no_move: str = "—",
+    baseline_day: date | None = None,
 ) -> list[FocusEntry]:
     """One entry per stock with something to say, most urgent first (held before watched at the same priority)."""
     old = {s.ticker: s for s in baseline} if baseline is not None else None
     entries = []
     for s in live:
-        items = [] if old is None else _changes(s, old.get(s.ticker), no_move)
+        items = [] if old is None else _changes(s, old.get(s.ticker), no_move, baseline_day)
         e = _earnings_item(earnings.get(s.ticker))
         if e:
             items.append(e)
