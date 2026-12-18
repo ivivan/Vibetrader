@@ -329,9 +329,13 @@ def test_crowd_optimism_unknown():
     assert run("crowd_optimism", CROWD, sentiment=senti(short_pct=None)).state == "unknown"
 
 
+CUTS = {"ratio": 2.0, "min_drop": 0.03}
+
+
 def test_estimate_cuts():
-    f = {"ratio": 2.0}
-    assert run("estimate_cuts", f, sentiment=senti(revisions_up=4, revisions_down=20)).state == "hit"
+    f = CUTS
+    big = {"eps_now": 2.35, "eps_30d": 2.62}  # −10%
+    assert run("estimate_cuts", f, sentiment=senti(revisions_up=4, revisions_down=20, **big)).state == "hit"
     assert (
         run("estimate_cuts", f, sentiment=senti(revisions_up=0, revisions_down=2)).state == "near"
     )  # < 3 cuts
@@ -377,3 +381,30 @@ def test_messages_are_chinese_sentences():  # last in the file: runs after the t
         assert re.search(r"[一-鿿]", m), m
         words = set(re.findall(r"[A-Za-z]{2,}", m)) - {"RSI", "SEC", "USDC"}
         assert not words, m
+
+
+def test_estimate_cuts_small_average_move_is_only_near():
+    r = run(
+        "estimate_cuts", CUTS, sentiment=senti(revisions_up=1, revisions_down=4, eps_now=2.90, eps_30d=2.93)
+    )
+    assert r.state == "near"
+    assert "平均预测 2.93 → 2.90（-1.0%）" in r.message and "下降至少 3%" in r.message
+
+
+def test_estimate_cuts_without_the_average_is_never_hit():
+    r = run("estimate_cuts", CUTS, sentiment=senti(revisions_up=1, revisions_down=11))
+    assert r.state == "near" and "缺少平均预测" in r.message
+    tiny = senti(revisions_up=1, revisions_down=11, eps_now=-0.2, eps_30d=0.004)
+    assert run("estimate_cuts", CUTS, sentiment=tiny).state == "near"
+
+
+def test_estimate_cuts_loss_maker_deeper_loss_is_a_drop():
+    s = senti(revisions_up=0, revisions_down=5, eps_now=-1.10, eps_30d=-1.00)  # loss 10% deeper
+    assert run("estimate_cuts", CUTS, sentiment=s).state == "hit"
+    s = senti(revisions_up=0, revisions_down=5, eps_now=-0.90, eps_30d=-1.00)  # loss shrank
+    assert run("estimate_cuts", CUTS, sentiment=s).state == "near"
+
+
+def test_estimate_cuts_flat_average_reads_zero_not_minus_zero():
+    r = run("estimate_cuts", CUTS, sentiment=senti(eps_now=1.9699, eps_30d=1.97))
+    assert "（+0.0%）" in r.message

@@ -21,7 +21,7 @@ CHECK_TYPES: dict[str, dict[str, tuple[object, object]]] = {
     "cash_runway": {"min_years": (float, REQUIRED)},
     "insider_selling": {"min_usd": (float, REQUIRED), "days": (int, 90)},
     "crowd_optimism": {"above_target": (float, 0.0), "max_short": (float, 0.02)},
-    "estimate_cuts": {"ratio": (float, 2.0)},
+    "estimate_cuts": {"ratio": (float, 2.0), "min_drop": (float, 0.03)},
     "stablecoin_supply": {"coin": ("text", REQUIRED), "min": (float, REQUIRED), "days": (int, 90)},
 }
 STATES = ("ok", "near", "hit")

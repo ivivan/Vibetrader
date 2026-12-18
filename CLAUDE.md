@@ -120,7 +120,8 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
 - **Sentiment and supply checks** (step 7 batch 1, `market/sentiment.py`, design
   `docs/superpowers/specs/2026-12-17-sentiment-and-supply-checks-design.md`): three more red-line checks.
   `crowd_optimism` (price vs analysts' mean target + short % of float, Yahoo), `estimate_cuts` (next-year EPS
-  revisions down vs up over 30 days, Yahoo), `stablecoin_supply` (`coin`, `min`, `days`; daily circulation from
+  revisions down vs up over 30 days, and 🔴 only if the average estimate also fell ≥ `min_drop` (3%); design
+  `2026-12-18-estimate-cuts-size-design.md`; Yahoo), `stablecoin_supply` (`coin`, `min`, `days`; daily circulation from
   DefiLlama, no key, only the coin id is sent). Fewer than 3 analysts → unknown. Red-line tickers get one sentiment
   snapshot a day (table `sentiment`, fetch-log `"<T> sentiment"`); coins named by any `stablecoin_supply` line get
   their history (table `series`, fetch-log `"<COIN> supply"`). Tests pass
