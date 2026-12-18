@@ -1,9 +1,10 @@
+from dataclasses import replace
 from datetime import date, datetime
 
 import pandas as pd
 import pytest
 
-from vibetrader.models import Split
+from vibetrader.models import LineState, Split, StockState
 from vibetrader.store.sqlite import PriceStore
 
 
@@ -174,3 +175,45 @@ def test_account_snapshot_upsert_keeps_one_row_per_day(tmp_path):
     df = s.account_snapshots()
     assert list(df.columns) == ["date", "total", "cash", "invested"]
     assert list(df["date"]) == [date(2026, 1, 5), date(2026, 1, 6)] and list(df["total"]) == [120.0, 130.0]
+
+
+def test_focus_snapshot_round_trip(tmp_path):
+    s = PriceStore(tmp_path / "m.db")
+    rows = [
+        StockState(
+            "A",
+            True,
+            10.0,
+            "基准区间",
+            12.0,
+            "继续持有",
+            "—",
+            (LineState("thesis_broken", "X", "near", True, 2),),
+        ),
+        StockState("B", False, 5.0, None, None, "—", "—", None),
+    ]
+    s.save_focus_snapshot(date(2026, 12, 17), rows)
+    assert s.focus_snapshot_before(date(2026, 12, 18)) == (date(2026, 12, 17), rows)
+    assert len(s.focus_snapshots()) == 2
+
+
+def test_focus_snapshot_same_day_replace_and_before(tmp_path):
+    s = PriceStore(tmp_path / "m.db")
+    a = StockState("A", True, 10.0, None, None, "—", "—", ())
+    s.save_focus_snapshot(date(2026, 12, 17), [a])
+    s.save_focus_snapshot(date(2026, 12, 18), [a, replace(a, ticker="B")])
+    s.save_focus_snapshot(date(2026, 12, 18), [a])
+    assert s.focus_snapshot_before(date(2026, 12, 18)) == (date(2026, 12, 17), [a])
+    assert s.focus_snapshot_before(date(2026, 12, 17)) is None
+    snaps = s.focus_snapshots()
+    assert list(snaps["ticker"]) == ["A", "A"]
+    assert list(snaps["date"]) == [date(2026, 12, 17), date(2026, 12, 18)]
+
+
+def test_focus_snapshot_nan_as_none(tmp_path):
+    s = PriceStore(tmp_path / "m.db")
+    s.save_focus_snapshot(
+        date(2026, 12, 17), [StockState("A", True, float("nan"), None, float("nan"), "—", "—", ())]
+    )
+    _, [row] = s.focus_snapshot_before(date(2026, 12, 18))
+    assert row.close is None and row.weighted is None

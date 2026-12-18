@@ -81,7 +81,32 @@ def test_overview_renders_holdings_and_watch(populated):
     assert not at.exception, at.exception
     assert at.title[0].value == "总览"
     assert {"AAPL", "AMZN", "RKLB"} <= _tickers(at)  # held, watchlist, valuation-only
-    assert [h.value for h in at.subheader][:2] == ["持仓", "观察"]
+    assert [h.value for h in at.subheader][:3] == ["今天要看的", "持仓", "观察"]
+
+
+def test_overview_focus_first_run(populated):
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert any("还没有上一次更新的记录" in c.value for c in at.caption)
+    assert any("AAPL" in m.value and "5 天后发布财报（盘后）" in m.value for m in at.markdown)
+    assert not any("其余" in m.value for m in at.markdown)  # no comparison was made: never "没有变化"
+
+
+def test_overview_focus_lists_change(populated, tmp_path):
+    from dataclasses import replace
+
+    from vibetrader.store.sqlite import PriceStore
+
+    store = PriceStore(Settings(tmp_path).db_path)
+    _, today_rows = store.focus_snapshot_before(date(2100, 1, 1))  # the update's own snapshot
+    baseline = [replace(r, band="基准区间") if r.ticker == "AAPL" else r for r in today_rows]
+    store.save_focus_snapshot(date(2000, 1, 3), baseline)
+    at = AppTest.from_file(str(UI / "views" / "overview.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    line = next(m.value for m in at.markdown if "价格带" in m.value)
+    assert "[AAPL](/stock?t=AAPL)" in line and "基准区间 → —" in line and "持仓" in line
+    assert any("与 2000-01-03 相比" in c.value for c in at.caption)
+    assert any("其余" in m.value and "没有变化" in m.value for m in at.markdown)
 
 
 def test_overview_shows_bad_file_note(populated, research):

@@ -1118,3 +1118,94 @@ def test_briefing_lists_leads_since_check(tmp_path):
         "[Prediction Markets; Public Interest Determinations](https://fr/a)"
     ) in six
     assert "https://fr/old" not in six
+
+
+# --- focus list ---------------------------------------------------------------------------------------------
+FOCUS_LINES = """
+thesis_broken:
+  - text: 某事发生
+    status: {{state: {state}, checked: 2026-01-08, note: 测试}}
+"""
+
+
+def make_two_days(tmp_path):
+    """make_research with a movable today: the first update runs on 2026-01-08."""
+    research = tmp_path / "research"
+    (research / "NVDA").mkdir(parents=True)
+    (research / "NVDA" / "valuation.yaml").write_text(VALUATION, encoding="utf-8")
+    (tmp_path / "holdings.csv").write_text(HEADER + "\n".join(HOLDINGS) + "\n", encoding="utf-8")
+    (tmp_path / "watchlist.csv").write_text("ticker,note\nAMZN,\n", encoding="utf-8")
+    redlines(tmp_path, "NVDA", FOCUS_LINES.format(state="ok"))
+    days = [date(2026, 1, 8)]
+    svc = Service(
+        Settings(tmp_path, research_dir=research),
+        provider=FakeProvider({**BARS, "NVDA": daily(62)}),
+        today=lambda: days[0],
+        events=(EVENTS, EVENTS),
+    )
+    svc.run_update()
+    return svc, days
+
+
+def test_run_update_saves_focus_snapshot(tmp_path):
+    svc = make_research(tmp_path)
+    ov = svc.overview()
+    snap = svc.store.focus_snapshots()
+    assert set(snap["date"]) == {svc.latest_day()}
+    assert set(snap["ticker"]) == {*ov.holdings["ticker"], *ov.watch["ticker"]}
+    assert dict(zip(snap["ticker"], snap["held"], strict=True))["AAPL"] == 1
+
+
+def test_focus_without_baseline_says_so(tmp_path):
+    view = make_research(tmp_path).focus()
+    assert view.baseline is None
+    assert view.message == "还没有上一次更新的记录，从下次更新开始比较变化。"
+
+
+def test_focus_compares_with_previous_market_day(tmp_path):
+    svc, days = make_two_days(tmp_path)
+    redlines(svc, "NVDA", FOCUS_LINES.format(state="hit"))
+    days[0] = TODAY
+    svc.run_update()
+    svc.run_update()  # a second update the same day keeps the previous market day as the baseline
+    view = svc.focus()
+    assert view.day == TODAY and view.baseline == date(2026, 1, 8)
+    nvda = next(e for e in view.entries if e.ticker == "NVDA")
+    assert nvda.items[0].text == "论文红线越线：「某事发生」" and nvda.icon == "🔴"
+
+
+def test_focus_quiet_day_message(tmp_path):
+    svc, days = make_two_days(tmp_path)
+    days[0] = TODAY
+    svc.run_update()
+    view = svc.focus()
+    standing = [e for e in view.entries if any(i.priority < 8 for i in e.items)]
+    assert standing == []
+    if not view.entries:
+        assert view.message == "与 2026-01-08 相比没有变化。"
+    ov = svc.overview()
+    assert view.unchanged == len(ov.holdings) + len(ov.watch) - len(view.entries)
+
+
+def test_focus_snapshot_failure_does_not_break_update(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+
+    def boom(self):
+        raise RuntimeError("bad check")
+
+    monkeypatch.setattr(Service, "_overview_full", boom)
+    report = svc.run_update()
+    failed = {r.ticker: r.message for r in report.failed}
+    assert "focus snapshot" in failed and "bad check" in failed["focus snapshot"]
+    assert any(r.ok for r in report.results)  # the fetches before it are still reported
+
+
+def test_overview_and_focus_computes_once(tmp_path, monkeypatch):
+    svc = make_research(tmp_path)
+    calls = []
+    real = Service._overview_full
+    monkeypatch.setattr(Service, "_overview_full", lambda self: calls.append(1) or real(self))
+    ov, view = svc.overview_and_focus()
+    assert len(calls) == 1
+    assert list(ov.holdings["ticker"]) == list(svc.overview().holdings["ticker"])
+    assert view.message == svc.focus().message

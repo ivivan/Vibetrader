@@ -150,3 +150,26 @@ class LedgerError(Exception):
         self.row = row
         self.message = message
         super().__init__(f"row {row}: {message}" if row is not None else message)
+
+
+@dataclass(frozen=True)
+class LineState:
+    group: str  # "overheat" | "thesis_broken"
+    text: str
+    state: str  # "ok" | "near" | "hit" | "unknown"
+    review_due: bool = False
+    new_leads: int = 0
+
+
+@dataclass(frozen=True)
+class StockState:
+    """What the app said about one stock on one market day (one row of focus_snapshots)."""
+
+    ticker: str
+    held: bool
+    close: float | None
+    band: str | None
+    weighted: float | None
+    review: str
+    move: str
+    lines: tuple[LineState, ...] | None  # () no red-lines file, None unusable file

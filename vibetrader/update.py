@@ -17,8 +17,7 @@ from vibetrader.config import (
     sec_contact,
     sec_setup_problem,
 )
-from vibetrader.importers.manual_csv import load_watchlist
-from vibetrader.ledger.holdings import Book, account_value, adjust_holdings_for_splits, read_holdings
+from vibetrader.ledger.holdings import Book, account_value, adjust_holdings_for_splits
 from vibetrader.market.events import (
     EarningsProvider,
     FilingsProvider,
@@ -37,9 +36,8 @@ from vibetrader.market.sentiment import (
     YahooSentiment,
 )
 from vibetrader.models import Trade
-from vibetrader.redlines.params import LeadSearch, lead_searches, list_redline_tickers, redline_coins
+from vibetrader.redlines.params import LeadSearch
 from vibetrader.store.sqlite import PriceStore
-from vibetrader.valuation.params import list_tickers
 
 
 @dataclass
@@ -382,46 +380,10 @@ def sec_problem_for(settings: Settings) -> str | None:
 
 
 def main() -> None:
-    from vibetrader.market.yahoo import YahooProvider
+    """Fetch everything the app shows: the same path as the app's update button (Service.run_update)."""
+    from vibetrader.services import Service  # services imports this module
 
-    settings = Settings.from_env()
-    book = read_holdings(settings.holdings_path) if settings.holdings_path.exists() else Book([], 0.0)
-    today = date.today()
-    watchlist = list(
-        dict.fromkeys(
-            [
-                *(h.ticker for h in book.holdings),
-                *load_watchlist(settings.watchlist_path),
-                *list_tickers(settings.research_dir),
-                *list_redline_tickers(settings.research_dir),
-            ]
-        )
-    )
-    starts = tickers_to_update([], watchlist, today)
-    store = PriceStore(settings.db_path)
-    report = run_update(YahooProvider(), store, starts, today, datetime.now())
-    earnings, filings = default_event_providers(settings)
-    events = run_events_update(earnings, filings, store, event_tickers([], watchlist), today, datetime.now())
-    redline_tickers = list_redline_tickers(settings.research_dir)
-    sec_tickers = sorted(set(watchlist))  # held, watched, valued and red-lined: all get SEC facts
-    facts = run_facts_update(filings, store, sec_tickers, datetime.now())
-    insider = run_insider_update(filings, store, redline_tickers, today, datetime.now())
-    crowd, supply = default_sentiment_providers()
-    senti = run_sentiment_update(crowd, store, redline_tickers, today, datetime.now())
-    coins = run_supply_update(supply, store, redline_coins(settings.research_dir), datetime.now())
-    leads = run_leads_update(
-        default_leads_provider(), store, lead_searches(settings.research_dir), today, datetime.now()
-    )
-    report = UpdateReport(
-        report.results
-        + events.results
-        + facts.results
-        + insider.results
-        + senti.results
-        + coins.results
-        + leads.results
-    )
-    record_account_snapshot(store, book)
+    report = Service(Settings.from_env()).run_update()
     for r in report.results:
         print(f"{'OK  ' if r.ok else 'FAIL'} {r.ticker:<8} {r.message}")
     sys.exit(1 if report.failed else 0)
