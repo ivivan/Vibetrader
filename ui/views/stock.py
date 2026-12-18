@@ -91,21 +91,10 @@ def summary_tab(t: str) -> None:
     if move:
         st.markdown("**最近一个交易日：** " + move.replace("$", "\\$"))
 
-    c = st.columns([3, 1, 1])
-    span = c[0].radio("区间", ["3个月", "6个月", "1年", "全部"], index=2, horizontal=True)
-    show_ma = c[1].toggle("50/200 日均线", value=True)
-    show_bb = c[2].toggle("布林带", value=False)
-
     bars = guard(lambda: svc.position_detail(t))
     if bars.empty:
         st.info(f"还没有 {t} 的价格数据：在「数据状态」页点击「更新价格」。")
         return
-    # indicators are computed on full history first, then the view is narrowed
-    days = {"3个月": 92, "6个月": 183, "1年": 365}.get(span)
-    if days:
-        start = bars["date"].iloc[-1] - timedelta(days=days)
-        bars = bars[bars["date"] >= start]
-
     last = bars.iloc[-1]
     vol_ratio = last["volume"] / last["vol_avg20"] if last["vol_avg20"] else float("nan")
     k = st.columns(5)
@@ -115,12 +104,59 @@ def summary_tab(t: str) -> None:
     k[3].metric("成交量 / 20 日均量", fmt(vol_ratio, "{:.2f}x"))
     k[4].metric("MACD 相对信号线", fmt(last["macd_hist"], "{}", lambda v: "上方" if v > 0 else "下方"))
 
-    earnings = svc.earnings_history(t)
-    st.plotly_chart(
-        charts.candlestick_chart(
-            bars, show_ma=show_ma, show_bb=show_bb, earnings_dates=list(earnings["date"])
-        ),
-        width="stretch",
+    order_levels_section(t)
+
+    with st.expander("K 线与指标", expanded=False):
+        c = st.columns([3, 1, 1])
+        span = c[0].radio("区间", ["3个月", "6个月", "1年", "全部"], index=2, horizontal=True)
+        show_ma = c[1].toggle("50/200 日均线", value=True)
+        show_bb = c[2].toggle("布林带", value=False)
+        # indicators are computed on full history first, then the view is narrowed
+        days = {"3个月": 92, "6个月": 183, "1年": 365}.get(span)
+        view_bars = bars
+        if days:
+            start = bars["date"].iloc[-1] - timedelta(days=days)
+            view_bars = bars[bars["date"] >= start]
+        earnings = svc.earnings_history(t)
+        st.plotly_chart(
+            charts.candlestick_chart(
+                view_bars, show_ma=show_ma, show_bb=show_bb, earnings_dates=list(earnings["date"])
+            ),
+            width="stretch",
+        )
+
+
+def order_levels_section(t: str) -> None:
+    st.markdown("#### 挂单参考")
+    side_zh = st.radio("方向", ["买入", "卖出"], horizontal=True, key="order_side")
+    v = guard(lambda: svc.order_levels(t, "buy" if side_zh == "买入" else "sell"))
+    if v.reason:
+        st.info(v.reason)
+        return
+    if v.earnings_note:
+        st.warning(v.earnings_note)
+    if not v.levels:
+        st.info("现价" + ("下方" if v.side == "buy" else "上方") + "没有可参考的价位。")
+    else:
+        rate = lambda x: "—" if x is None else f"{x:.0%}"
+        st.dataframe(
+            [
+                {
+                    "价位": f"${lv.price:,.2f}",
+                    "来源": "、".join(lv.sources),
+                    "离现价": f"{lv.distance:+.1%}",
+                    "1 天内成交率": rate(lv.fill_1d),
+                    "5 天内成交率": rate(lv.fill_5d),
+                }
+                for lv in v.levels
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+    st.caption(
+        f"以 {v.date} 收盘价 ${v.close:,.2f} 为准。这些是参考价位，不是建议价；成交率是过去一年的统计，不保证将来。"
+        "1 天内成交率：过去一年里，按当天收盘价挂同样距离的单子，第二个交易日就能成交的天数占比；"
+        "5 天内成交率：接下来 5 个交易日内成交的占比。离现价越远越便宜（卖出时越贵），但成交机会越小。"
     )
 
 

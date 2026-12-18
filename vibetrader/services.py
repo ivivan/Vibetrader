@@ -17,6 +17,7 @@ from vibetrader.analysis.focus import FocusEntry, compare, data_line, data_probl
 from vibetrader.analysis.focus import status_kind as _status_kind
 from vibetrader.analysis.holders import holder_alerts, holder_rows
 from vibetrader.analysis.indicators import indicators
+from vibetrader.analysis.levels import order_levels
 from vibetrader.analysis.moves import BENCHMARK as MOVE_BENCHMARK
 from vibetrader.analysis.moves import Cause, DayMove, day_move, describe, move_causes, short_label
 from vibetrader.analysis.moves import _closes as close_series
@@ -46,7 +47,7 @@ from vibetrader.market.fedreg import LeadsProvider
 from vibetrader.market.holders import InstitutionsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
-from vibetrader.models import HolderAlert, HoldersView, LineState, StockState
+from vibetrader.models import HolderAlert, HoldersView, LineState, OrderLevelsView, StockState
 from vibetrader.redlines.checks import ICONS as RED_LINE_ICONS  # noqa: F401 - re-exported for ui/
 from vibetrader.redlines.checks import Inputs, LineResult, check_line, new_lead_count, summary
 from vibetrader.redlines.params import (
@@ -176,6 +177,9 @@ class Overview:
     holdings: pd.DataFrame  # OVERVIEW_COLUMNS, weight descending
     watch: pd.DataFrame  # WATCH_COLUMNS, by ticker
     notes: list[str]  # plain-Chinese problems worth a look (bad valuation file, missing or old price)
+
+
+ORDER_EARNINGS_DAYS = 7  # 挂单参考 warns when earnings come within this many calendar days
 
 
 @dataclass
@@ -868,6 +872,39 @@ class Service:
         return CallReview(
             summarize(out, ("review",)), red, details.reset_index(drop=True), min(snaps["date"]), None
         )
+
+    # --- order levels ----------------------------------------------------------------------------------------
+    def order_levels(self, ticker: str, side: str = "buy") -> OrderLevelsView:
+        """挂单参考: reference prices on one side of the latest close with past fill rates; never a suggested price."""
+        tk = ticker.upper()
+        bars = self.position_detail(tk)
+        if bars.empty:
+            return OrderLevelsView(tk, side, None, None, [], None, f"还没有 {tk} 的价格数据。")
+        last = bars.iloc[-1]
+        levels = order_levels(bars, side, self._band_edges(tk))
+        note = None
+        ne = self.next_earnings([tk])
+        days = ne["days_to_earnings"].iloc[0] if not ne.empty else None
+        if days is not None and not pd.isna(days) and 0 <= int(days) <= ORDER_EARNINGS_DAYS:
+            when = "今天" if int(days) == 0 else f"{int(days)} 天后"
+            note = f"{when}发布财报：财报前后价格可能跳空，挂单可能以远离预期的价格成交或完全错过。"
+        return OrderLevelsView(tk, side, float(last["close"]), last["date"], levels, note, None)
+
+    def _band_edges(self, tk: str) -> list[tuple[str, float]]:
+        """The valuation file's price bands as named edges ("基准区间上沿", 60.0); none when there is no usable file."""
+        if self.settings.research_dir is None:
+            return []
+        try:
+            vf = load_valuation(valuation_path(Path(self.settings.research_dir), tk))
+        except Exception:  # noqa: BLE001 - no file or a broken one: technical levels only
+            return []
+        out = []
+        for b in vf.bands:
+            if b.low is not None:
+                out.append((f"{b.label}下沿", b.low))
+            if b.high is not None:
+                out.append((f"{b.label}上沿", b.high))
+        return out
 
     # --- holders ---------------------------------------------------------------------------------------------
     def holders(self, ticker: str) -> HoldersView:

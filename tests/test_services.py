@@ -1298,3 +1298,36 @@ def test_holder_alerts_carry_the_filing_date(tmp_path):
     )
     [a] = svc.holder_alerts("NVDA")
     assert a.filed == date(2026, 11, 2)
+
+
+def test_order_levels_view(tmp_path):
+    svc = make_research(tmp_path)
+    vf = tmp_path / "research" / "NVDA" / "valuation.yaml"
+    vf.write_text(
+        VALUATION
+        + "bands:\n  - {low: 40, high: 60, label: 基准区间}\n  - {low: 70, high: 80, label: 需验证区间}\n",
+        encoding="utf-8",
+    )
+    buy = svc.order_levels("NVDA", "buy")
+    assert buy.ticker == "NVDA" and buy.side == "buy" and buy.close == 62 and buy.reason is None
+    assert [lv.sources for lv in buy.levels] == [
+        ("基准区间上沿",),
+        ("基准区间下沿",),
+    ]  # flat bars: no ATR, MAs at the close
+    assert buy.earnings_note is None
+    sell = svc.order_levels("nvda", "sell")
+    assert [lv.sources[0] for lv in sell.levels] == ["需验证区间下沿", "需验证区间上沿"]
+
+
+def test_order_levels_without_valuation(tmp_path):
+    svc = make_research(tmp_path)
+    v = svc.order_levels("AAPL", "buy")  # rising bars, no valuation file: technical levels only
+    sources = {s for lv in v.levels for s in lv.sources}
+    assert v.levels and not any("区间" in s for s in sources)
+    assert v.earnings_note == "6 天后发布财报：财报前后价格可能跳空，挂单可能以远离预期的价格成交或完全错过。"
+
+
+def test_order_levels_without_prices(tmp_path):
+    svc = make_research(tmp_path)
+    v = svc.order_levels("ZZZZ", "buy")
+    assert v.levels == [] and v.reason == "还没有 ZZZZ 的价格数据。"

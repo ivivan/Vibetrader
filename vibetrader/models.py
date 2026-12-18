@@ -158,6 +158,17 @@ class OrderLevel:
 
 
 @dataclass(frozen=True)
+class OrderLevelsView:
+    ticker: str
+    side: str  # "buy" | "sell"
+    close: float | None
+    date: datetime.date | None
+    levels: list[OrderLevel]
+    earnings_note: str | None
+    reason: str | None  # why there is no table (no prices)
+
+
+@dataclass(frozen=True)
 class InsiderTrade:
     """One non-derivative transaction from an SEC Form 4."""
 

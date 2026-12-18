@@ -42,6 +42,7 @@ The owner decided:
 | 8 | Focus list (今天要看的): what changed since the previous update, top of 总览; daily per-stock snapshots | Done (`2026-12-18-focus-list-design.md`). Broker CSV import not now; web front end last (owner, 2026-12-18) |
 | 9 | Call review (判断复核, strategy review B): the app's calls scored by 1- and 3-month return relative to QQQ | Done (`2026-12-18-call-review-design.md`); meaningful once calls mature (first 1-month results around 2027-01-20) |
 | 10 | Institutional holders (机构持仓): who owns each stock, big holders leaving | Done (`2026-12-18-institutional-holders-design.md`): 13D/13G parsed, Yahoo top 10; exits and activists in 今天要看的; reference only |
+| 11 | Order levels (挂单参考): reference limit-order prices with past fill rates on the stock page; K-line folded | Done (`2026-12-18-order-levels-design.md`) |
 
 ### Step 2: thesis and red lines (论文与红线)
 

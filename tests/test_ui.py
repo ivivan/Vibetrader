@@ -609,3 +609,12 @@ def test_holders_tab_without_data(populated):
     text = _texts(at)
     assert "没有 5% 以上股东的申报" in text
     assert "Yahoo 没有这只股票的机构数据" in text
+
+
+def test_stock_page_shows_order_levels(populated):
+    at = _stock("AAPL")
+    assert not at.exception, at.exception
+    text = _texts(at)
+    for needle in ["挂单参考", "1 天内成交率", "不是建议价"]:
+        assert needle in text, needle
+    assert [e.label for e in at.expander][:1] == ["K 线与指标"]

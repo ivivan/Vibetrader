@@ -164,6 +164,13 @@ functions over pandas frames) → `services.py` → `ui/`. Design: `docs/superpo
   filing. They reach 今天要看的 when their accession is not in the previous snapshot (`focus_snapshots.holder_alerts`;
   NULL = before this feature → nothing new) and the filing was filed at most 14 days before that snapshot (old filings
   parsed late, e.g. a newly red-lined stock, are not news). 个股 tab 机构持仓 (`Service.holders`).
+- **Order levels (挂单参考)** (`analysis/levels.py`, design `docs/superpowers/specs/2026-12-18-order-levels-design.md`):
+  on 概况 below the price metrics, buy / sell. Reference prices on the right side of the latest close: 20/60-day low
+  (high), close ∓ 1 and 2 ATR14, 20/50/200-day averages, the valuation file's band edges (`<label>下沿/上沿`); merged
+  within 0.3%, nearest first, max 8. Fill rate = share of the last 250 days on which an order at the same % distance from
+  that day's close filled within 1 / 5 trading days (bars with missing or non-positive prices skipped; < 60 samples → —).
+  Earnings within 7 days → a warning. Never a single suggested price. The K-line, averages and indicator panels sit in
+  a collapsed 「K 线与指标」 expander (`Service.order_levels`).
 - On macOS use `.venv/bin/python` instead of `.venv/Scripts/python`. `ruff format .` also rewrites code blocks in
   Markdown docs: format `vibetrader tests ui` only.
 - **Move attribution (异动) and flip test (翻转测试)** (`analysis/moves.py`, `valuation/flip.py`, design
