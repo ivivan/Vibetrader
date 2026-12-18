@@ -1243,3 +1243,17 @@ def test_update_keeps_prices_for_open_calls(tmp_path):
     svc.provider = provider
     svc.run_update()
     assert any(t == "NFLX" for t, *_ in provider.calls)
+
+
+def test_fake_price_provider_never_fetches_institutions(tmp_path, monkeypatch):
+    from vibetrader.market import holders
+
+    def boom(self, ticker, day):
+        raise AssertionError("Yahoo institutions must not be called in tests")
+
+    monkeypatch.setattr(holders.YahooInstitutions, "fetch", boom)
+    svc = make_research(tmp_path)  # FakeProvider and no institutions provider: nothing reaches the network
+    redlines(svc, "NVDA")  # a red-line stock, so the job would otherwise run for it
+    assert svc.redline_tickers() == ["NVDA"]
+    svc.run_update()
+    assert not any(t.endswith(" institutions") for t in svc.data_status()["ticker"])

@@ -1,13 +1,20 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from vibetrader.market.events import FakeEvents
-from vibetrader.market.holders import normalize_name, parse_schedule13, raw_xml_url
-from vibetrader.models import Filing, HolderFiling
+from vibetrader.market.holders import (
+    FakeInstitutions,
+    normalize_name,
+    parse_schedule13,
+    parse_yahoo_holders,
+    raw_xml_url,
+)
+from vibetrader.models import Filing, HolderFiling, InstitutionHolder
 from vibetrader.store.sqlite import PriceStore
-from vibetrader.update import run_holders_update
+from vibetrader.update import run_holders_update, run_institutions_update
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -139,3 +146,75 @@ def test_holders_update_one_bad_filing_reports_fail(store):
     report = run_holders_update(events, store, ["NOK"], NOW)
     assert not report.results[0].ok and "acc-bad" in report.results[0].message
     assert store.parsed_holder_accessions("NOK") == {"acc-1"}
+
+
+# --- Yahoo institutional holders -------------------------------------------------------------------------------
+def yahoo_frames():
+    major = pd.DataFrame(
+        {"Value": [0.00742, 0.81132, 0.81738, 1988.0]},
+        index=pd.Index(
+            [
+                "insidersPercentHeld",
+                "institutionsPercentHeld",
+                "institutionsFloatPercentHeld",
+                "institutionsCount",
+            ],
+            name="Breakdown",
+        ),
+    )
+    holders = pd.DataFrame(
+        {
+            "Date Reported": [pd.Timestamp("2026-09-30"), pd.Timestamp("2026-06-30")],
+            "Holder": ["Blackrock Inc.", "NORGES BANK"],
+            "pctHeld": [0.0895, 0.0144],
+            "Shares": [71029610, 11407553],
+            "Value": [5144674673, 826249067],
+            "pctChange": [0.0478, float("nan")],
+        }
+    )
+    return major, holders
+
+
+def test_parse_yahoo_holders():
+    major, holders = yahoo_frames()
+    s = parse_yahoo_holders("HOOD", date(2026, 12, 18), major, holders)
+    assert (s.ticker, s.date, s.inst_pct, s.inst_count) == ("HOOD", date(2026, 12, 18), 0.81132, 1988)
+    assert s.holders[0] == InstitutionHolder("Blackrock Inc.", date(2026, 9, 30), 0.0895, 71029610, 0.0478)
+    assert s.holders[1].pct_change is None  # NaN → missing, never 0
+
+
+def test_parse_yahoo_holders_empty():
+    for major, holders in [(None, None), (pd.DataFrame(), pd.DataFrame())]:
+        s = parse_yahoo_holders("NTDOY", date(2026, 12, 18), major, holders)
+        assert s.inst_pct is None and s.inst_count is None and s.holders == ()
+
+
+def snap(ticker="HOOD", day=date(2026, 12, 18)):
+    major, holders = yahoo_frames()
+    return parse_yahoo_holders(ticker, day, major, holders)
+
+
+def test_institutions_round_trip(store):
+    store.save_institutions(snap(day=date(2026, 12, 1)))
+    store.save_institutions(snap())
+    assert store.latest_institutions("HOOD") == snap()
+    assert store.latest_institutions("CCJ") is None
+
+
+def test_institutions_fetched_at_most_weekly(store):
+    fake = FakeInstitutions({"HOOD": snap()})
+    day = date(2026, 12, 18)
+    report = run_institutions_update(fake, store, ["HOOD"], day, NOW)
+    assert fake.calls == 1 and report.results[0].ticker == "HOOD institutions" and report.results[0].ok
+    run_institutions_update(fake, store, ["HOOD"], day + timedelta(days=3), NOW)
+    assert fake.calls == 1
+    run_institutions_update(fake, store, ["HOOD"], day + timedelta(days=8), NOW)
+    assert fake.calls == 2
+
+
+def test_institutions_failure_is_logged(store):
+    report = run_institutions_update(
+        FakeInstitutions({}, fail={"HOOD"}), store, ["HOOD"], date(2026, 12, 18), NOW
+    )
+    assert not report.results[0].ok
+    assert run_institutions_update(None, store, ["HOOD"], date(2026, 12, 18), NOW).results == []

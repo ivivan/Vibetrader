@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import math
 import re
 import xml.etree.ElementTree as ET  # SEC EDGAR is the only source; expat limits entity expansion
 from datetime import date, datetime
+from typing import Protocol
 
-from vibetrader.models import HolderFiling
+import pandas as pd
+
+from vibetrader.models import HolderFiling, InstitutionHolder, InstitutionSnapshot
 
 _BASE = ("SC 13D", "SC 13G", "SCHEDULE 13D", "SCHEDULE 13G")
 HOLDER_FORMS = frozenset([*_BASE, *(f"{f}/A" for f in _BASE)])
@@ -83,3 +87,75 @@ def parse_schedule13(ticker: str, accession: str, form: str, filed: date, xml: s
             best = p
     name, shares, percent = best
     return HolderFiling(ticker, accession, form, filed, event, name, shares, percent, True)
+
+
+# --- Yahoo institutional holders --------------------------------------------------------------------------------
+def _num(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(f) else f
+
+
+def _day(v) -> date | None:
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    try:
+        ts = pd.Timestamp(v)
+    except (TypeError, ValueError):
+        return None
+    return None if pd.isna(ts) else ts.date()
+
+
+def parse_yahoo_holders(
+    ticker: str, day: date, major: pd.DataFrame | None, holders: pd.DataFrame | None
+) -> InstitutionSnapshot:
+    """yfinance's `major_holders` (Breakdown → Value) and `institutional_holders` (top 10) → one snapshot."""
+    pct = count = None
+    if major is not None and not major.empty and "Value" in major.columns:
+        values = major["Value"]
+        pct = _num(values.get("institutionsPercentHeld"))
+        n = _num(values.get("institutionsCount"))
+        count = None if n is None else int(n)
+    rows: list[InstitutionHolder] = []
+    if holders is not None and not holders.empty and "Holder" in holders.columns:
+        for r in holders.to_dict("records"):
+            rows.append(
+                InstitutionHolder(
+                    str(r.get("Holder", "")).strip(),
+                    _day(r.get("Date Reported")),
+                    _num(r.get("pctHeld")),
+                    _num(r.get("Shares")),
+                    _num(r.get("pctChange")),
+                )
+            )
+    return InstitutionSnapshot(ticker, day, pct, count, tuple(rows))
+
+
+class InstitutionsProvider(Protocol):
+    def fetch(self, ticker: str, day: date) -> InstitutionSnapshot: ...
+
+
+class YahooInstitutions:
+    def fetch(self, ticker: str, day: date) -> InstitutionSnapshot:
+        import yfinance as yf
+
+        t = yf.Ticker(ticker)  # only the ticker symbol is sent
+        return parse_yahoo_holders(ticker, day, t.major_holders, t.institutional_holders)
+
+
+class FakeInstitutions:
+    """In-memory institutions provider for tests."""
+
+    def __init__(self, snapshots: dict[str, InstitutionSnapshot] | None = None, fail: set[str] = frozenset()):
+        self._snapshots = snapshots or {}
+        self.fail = set(fail)
+        self.calls = 0
+
+    def fetch(self, ticker: str, day: date) -> InstitutionSnapshot:
+        self.calls += 1
+        if ticker in self.fail:
+            raise RuntimeError(f"institutions failed for {ticker}")
+        s = self._snapshots.get(ticker)
+        return InstitutionSnapshot(ticker, day, None, None) if s is None else s

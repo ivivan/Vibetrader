@@ -17,6 +17,8 @@ from vibetrader.models import (
     Filing,
     HolderFiling,
     InsiderTrade,
+    InstitutionHolder,
+    InstitutionSnapshot,
     LeadDoc,
     LineState,
     Sentiment,
@@ -50,6 +52,10 @@ CREATE TABLE IF NOT EXISTS leads(ticker TEXT, line TEXT, number TEXT, date TEXT,
     title TEXT, abstract TEXT, url TEXT, found TEXT, PRIMARY KEY(ticker, line, number));
 CREATE TABLE IF NOT EXISTS holder_filings(ticker TEXT, accession TEXT, form TEXT, filed TEXT, event_date TEXT,
     filer TEXT, shares REAL, percent REAL, parsed INTEGER, url TEXT, at TEXT, PRIMARY KEY(accession, ticker));
+CREATE TABLE IF NOT EXISTS institution_snapshots(ticker TEXT, date TEXT, inst_pct REAL, inst_count INTEGER,
+    PRIMARY KEY(ticker, date));
+CREATE TABLE IF NOT EXISTS institution_holders(ticker TEXT, date TEXT, rank INTEGER, name TEXT, reported TEXT,
+    pct_held REAL, shares REAL, pct_change REAL, PRIMARY KEY(ticker, date, rank));
 CREATE TABLE IF NOT EXISTS series(name TEXT, date TEXT, value REAL, PRIMARY KEY(name, date));
 CREATE TABLE IF NOT EXISTS account_snapshots(date TEXT PRIMARY KEY, total REAL, cash REAL, invested REAL);
 CREATE TABLE IF NOT EXISTS focus_snapshots(date TEXT, ticker TEXT, held INTEGER, close REAL, band TEXT,
@@ -451,6 +457,49 @@ class PriceStore:
             for t, a, fm, fd, ev, fl, sh, pc, ok, url in rows
         ]
         return sorted(out, key=lambda f: (f.event_date or f.filed, f.filed, f.accession))
+
+    def save_institutions(self, s: InstitutionSnapshot) -> None:
+        """One snapshot per stock and day; a re-run on the same day replaces it."""
+        iso = lambda d: None if d is None else d.isoformat()
+        day = s.date.isoformat()
+        with self._conn() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO institution_snapshots VALUES (?,?,?,?)",
+                (s.ticker, day, s.inst_pct, s.inst_count),
+            )
+            c.execute("DELETE FROM institution_holders WHERE ticker = ? AND date = ?", (s.ticker, day))
+            c.executemany(
+                "INSERT INTO institution_holders VALUES (?,?,?,?,?,?,?,?)",
+                [
+                    (s.ticker, day, i, h.name, iso(h.reported), h.pct_held, h.shares, h.pct_change)
+                    for i, h in enumerate(s.holders)
+                ],
+            )
+
+    def latest_institutions(self, ticker: str) -> InstitutionSnapshot | None:
+        with self._conn() as c:
+            row = c.execute(
+                "SELECT date, inst_pct, inst_count FROM institution_snapshots WHERE ticker = ? ORDER BY date DESC LIMIT 1",
+                (ticker,),
+            ).fetchone()
+            if row is None:
+                return None
+            day, pct, count = row
+            holders = c.execute(
+                "SELECT name, reported, pct_held, shares, pct_change FROM institution_holders"
+                " WHERE ticker = ? AND date = ? ORDER BY rank",
+                (ticker, day),
+            ).fetchall()
+        return InstitutionSnapshot(
+            ticker,
+            date.fromisoformat(day),
+            pct,
+            count,
+            tuple(
+                InstitutionHolder(n, date.fromisoformat(r) if r else None, p, sh, ch)
+                for n, r, p, sh, ch in holders
+            ),
+        )
 
     def parsed_insider(self, ticker: str) -> set[str]:
         with self._conn() as c:

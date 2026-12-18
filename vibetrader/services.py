@@ -42,6 +42,7 @@ from vibetrader.market import filing_text
 from vibetrader.market.events import EarningsProvider, FilingsProvider, earnings_timing
 from vibetrader.market.facts import facts_by_item
 from vibetrader.market.fedreg import LeadsProvider
+from vibetrader.market.holders import InstitutionsProvider
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import SentimentProvider, SupplyProvider
 from vibetrader.models import LineState, StockState
@@ -62,6 +63,7 @@ from vibetrader.update import (
     UpdateReport,
     UpdateResult,
     default_event_providers,
+    default_institutions_provider,
     default_leads_provider,
     default_sentiment_providers,
     event_tickers,
@@ -70,6 +72,7 @@ from vibetrader.update import (
     run_facts_update,
     run_holders_update,
     run_insider_update,
+    run_institutions_update,
     run_leads_update,
     run_sentiment_update,
     run_supply_update,
@@ -259,6 +262,7 @@ class Service:
         events: tuple[EarningsProvider, FilingsProvider | None] | None = None,
         sentiment: tuple[SentimentProvider | None, SupplyProvider | None] | None = None,
         leads: LeadsProvider | None = None,
+        institutions: InstitutionsProvider | None = None,
     ):
         self.settings = settings
         self.provider = provider
@@ -267,6 +271,7 @@ class Service:
         # None: Yahoo + DefiLlama, but only on a real run (no price provider given); tests pass fakes
         self.sentiment = sentiment
         self.leads = leads  # None: the Federal Register, but only on a real run (like sentiment)
+        self.institutions = institutions  # None: Yahoo, but only on a real run (like sentiment)
         self.store = PriceStore(settings.db_path)
 
     # --- inputs -------------------------------------------------------------------------------------------
@@ -534,6 +539,8 @@ class Service:
         facts = run_facts_update(filings, self.store, self._sec_tickers(), datetime.now())
         insider = run_insider_update(filings, self.store, self.redline_tickers(), today, datetime.now())
         holders = run_holders_update(filings, self.store, self.redline_tickers(), datetime.now())
+        owners = self.institutions or (default_institutions_provider() if real else None)
+        inst = run_institutions_update(owners, self.store, self.redline_tickers(), today, datetime.now())
         crowd, supply = self.sentiment or (default_sentiment_providers() if real else (None, None))
         senti = run_sentiment_update(crowd, self.store, self.redline_tickers(), today, datetime.now())
         coins = run_supply_update(supply, self.store, self.redline_coins(), datetime.now())
@@ -548,6 +555,7 @@ class Service:
             + facts.results
             + insider.results
             + holders.results
+            + inst.results
             + senti.results
             + coins.results
             + leads.results

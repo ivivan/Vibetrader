@@ -97,6 +97,28 @@ class HolderFiling:
 
 
 @dataclass(frozen=True)
+class InstitutionHolder:
+    """One of Yahoo's top institutional holders (from their quarterly 13F)."""
+
+    name: str
+    reported: datetime.date | None
+    pct_held: float | None  # 0.0895 = 8.95% of the shares
+    shares: float | None
+    pct_change: float | None  # change in its shares since the previous quarter: 0.0478 = +4.78%
+
+
+@dataclass(frozen=True)
+class InstitutionSnapshot:
+    """Yahoo's institutional ownership of one stock, as fetched on `date`."""
+
+    ticker: str
+    date: datetime.date
+    inst_pct: float | None  # share of the stock held by institutions (0.81 = 81%)
+    inst_count: int | None
+    holders: tuple[InstitutionHolder, ...] = ()
+
+
+@dataclass(frozen=True)
 class InsiderTrade:
     """One non-derivative transaction from an SEC Form 4."""
 

@@ -27,7 +27,13 @@ from vibetrader.market.events import (
 )
 from vibetrader.market.facts import FACTS_VERSION
 from vibetrader.market.fedreg import FederalRegister, LeadsProvider
-from vibetrader.market.holders import HOLDER_FORMS, parse_schedule13, raw_xml_url
+from vibetrader.market.holders import (
+    HOLDER_FORMS,
+    InstitutionsProvider,
+    YahooInstitutions,
+    parse_schedule13,
+    raw_xml_url,
+)
 from vibetrader.market.insider import parse_form4, raw_form4_url
 from vibetrader.market.provider import PriceProvider
 from vibetrader.market.sentiment import (
@@ -286,6 +292,37 @@ def run_holders_update(
             message += f"; {len(errors)} failed ({errors[0]})"
         _record(store, results, UpdateResult(f"{t} holders", not errors, done, message), now)
     return UpdateReport(results)
+
+
+INSTITUTIONS_EVERY_DAYS = 7  # Yahoo's figures change once a quarter
+
+
+def run_institutions_update(
+    provider: InstitutionsProvider | None, store: PriceStore, tickers: list[str], today: date, now: datetime
+) -> UpdateReport:
+    """Yahoo's institutional holders for each red-lined stock, at most once a week; a failure is logged, never raised."""
+    results: list[UpdateResult] = []
+    if provider is None:
+        return UpdateReport(results)
+    for t in tickers:
+        last = store.latest_institutions(t)
+        if last is not None and (today - last.date).days < INSTITUTIONS_EVERY_DAYS:
+            continue
+        try:
+            s = provider.fetch(t, today)
+        except Exception as e:  # noqa: BLE001 - one stock must not stop the rest
+            _record(
+                store, results, UpdateResult(f"{t} institutions", False, 0, f"{type(e).__name__}: {e}"), now
+            )
+            continue
+        store.save_institutions(s)
+        message = f"{len(s.holders)} holders" if s.holders else "no institutional data"
+        _record(store, results, UpdateResult(f"{t} institutions", True, len(s.holders), message), now)
+    return UpdateReport(results)
+
+
+def default_institutions_provider() -> InstitutionsProvider:
+    return YahooInstitutions()
 
 
 def run_sentiment_update(
