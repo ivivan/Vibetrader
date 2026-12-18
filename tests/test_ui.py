@@ -13,7 +13,7 @@ from vibetrader.models import EarningsEvent, Filing
 from vibetrader.services import Service
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-PAGES = ["overview.py", "stock.py", "daily.py", "status.py", "risk.py"]
+PAGES = ["overview.py", "stock.py", "daily.py", "status.py", "risk.py", "calls.py"]
 FIXTURE = Path(__file__).parent / "fixtures" / "rklb_2026-09-23.yaml"
 HEADER = "ticker,shares,avg_cost,sector,account,updated,note\n"
 TODAY = date.today()
@@ -504,3 +504,22 @@ def test_redlines_tab_shows_leads(populated, research, tmp_path):
     assert "2026-12-12 · 规则提案 · Food and Drug Administration：[新规则](https://fr/n1)" in text
     assert [e.label for e in at.expander if e.label.startswith("以前的线索")] == ["以前的线索（1）"]
     assert "[旧通知](https://fr/o1)" in text
+
+
+def test_calls_page_renders(populated):
+    at = AppTest.from_file(str(UI / "views" / "calls.py")).run(timeout=30)
+    assert not at.exception, at.exception
+    assert at.title[0].value == "判断复核"
+    assert [h.value for h in at.subheader] == ["按建议", "红线", "每一次判断"]
+    assert any("超额收益" in c.value for c in at.caption)
+
+
+def test_calls_page_without_snapshots(tmp_path, monkeypatch):
+    monkeypatch.setenv("VIBETRADER_DATA_DIR", str(_data_dir(tmp_path, GOOD, update=False)))
+    at = AppTest.from_file(str(UI / "views" / "calls.py")).run(timeout=30)
+    assert not at.exception, at.exception
+
+
+def test_calls_in_navigation():
+    text = (UI / "streamlit_app.py").read_text(encoding="utf-8")
+    assert text.index('"views/daily.py"') < text.index('"views/calls.py"') < text.index('"views/status.py"')
